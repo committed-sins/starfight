@@ -1,0 +1,176 @@
+// Bot brain: perception, tactical positioning (high ground, cover), aiming with
+// reaction time and error, reloading and grenades over cover.
+import * as THREE from 'three';
+import { WEAPON, CHEST } from './fighter.js';
+import { GRENADE } from './combat.js';
+import { angleDiff } from './util.js';
+import { PLAY_LIMIT } from './terrain.js';
+
+export class BotBrain {
+  constructor(fighter, game, skill = 0.6) {
+    this.f = fighter; this.game = game; this.skill = skill;
+    this.path = []; this.goal = null; this.repathIn = 0;
+    this.thinkIn = Math.random() * 0.3;
+    this.target = null; this.lastSeen = null; this.lastSeenAt = -99;
+    this.reaction = 0; this.aimErr = 0;
+    this.strafe = Math.random() < 0.5 ? 1 : -1; this.strafeIn = 1;
+    this.stuckT = 0; this.lastPos = new THREE.Vector3();
+    this.mode = 'advance';
+  }
+
+  reset() { this.path = []; this.goal = null; this.target = null; this.lastSeen = null; this.mode = 'advance'; }
+
+  update(dt, time) {
+    const f = this.f, g = this.game;
+    if (!f.alive) return;
+    this.thinkIn -= dt; this.repathIn -= dt; this.strafeIn -= dt;
+
+    if (this.thinkIn <= 0) {
+      this.thinkIn = 0.25;
+      this.think(time);
+    }
+
+    // movement along path
+    let mx = 0, mz = 0;
+    while (this.path.length && Math.hypot(this.path[0].x - f.pos.x, this.path[0].z - f.pos.z) < 1.3) this.path.shift();
+    if (this.path.length) {
+      const p = this.path[0];
+      const dx = p.x - f.pos.x, dz = p.z - f.pos.z, d = Math.hypot(dx, dz) || 1;
+      mx = dx / d; mz = dz / d;
+    }
+    if (this.target && this.mode === 'fight') {
+      // strafe perpendicular to target while fighting
+      if (this.strafeIn <= 0) { this.strafe = -this.strafe; this.strafeIn = 0.8 + Math.random() * 1.4; }
+      const tx = this.target.pos.x - f.pos.x, tz = this.target.pos.z - f.pos.z, td = Math.hypot(tx, tz) || 1;
+      mx = mx * 0.6 + (-tz / td) * this.strafe * 0.6;
+      mz = mz * 0.6 + (tx / td) * this.strafe * 0.6;
+    }
+    f.move({ x: mx, z: mz }, dt, g.terrain, g.fighters);
+
+    // stuck detection
+    if (this.path.length && f.pos.distanceTo(this.lastPos) < 0.6 * dt) this.stuckT += dt; else this.stuckT = Math.max(0, this.stuckT - dt);
+    this.lastPos.copy(f.pos);
+    if (this.stuckT > 1.2) { this.stuckT = 0; this.setGoal(this.randomNear(f.pos.x, f.pos.z, 8)); this.repathIn = 1.5; }
+
+    // aiming and firing
+    const vis = this.target && g.canSee(f.team, this.target);
+    if (vis) {
+      const t = this.target;
+      const dist = f.pos.distanceTo(t.pos);
+      const lead = dist / WEAPON.bulletSpeed;
+      const ax = t.pos.x + t.vel.x * lead, az = t.pos.z + t.vel.z * lead;
+      const want = Math.atan2(az - f.pos.z, ax - f.pos.x);
+      this.aimErr += (Math.random() - 0.5) * dt * 0.8;
+      this.aimErr *= Math.pow(0.15 + (1 - this.skill) * 0.4, dt);
+      const turnRate = 5 + this.skill * 5;
+      const d = angleDiff(f.facing, want + this.aimErr);
+      f.facing += Math.sign(d) * Math.min(Math.abs(d), turnRate * dt);
+      this.reaction -= dt;
+      const aligned = Math.abs(angleDiff(f.facing, want)) < 0.12;
+      if (this.reaction <= 0 && aligned && dist < WEAPON.maxRange * 0.75 && f.canFire()) {
+        const aim = new THREE.Vector3(ax, t.pos.y + CHEST + (Math.random() < this.skill * 0.25 ? 0.4 : 0), az);
+        g.combat.fire(f, aim, time);
+      }
+    } else if (f.vel.lengthSq() > 0.1) {
+      const want = Math.atan2(f.vel.z, f.vel.x);
+      const d = angleDiff(f.facing, want);
+      f.facing += Math.sign(d) * Math.min(Math.abs(d), 6 * dt);
+    }
+  }
+
+  think(time) {
+    const f = this.f, g = this.game;
+    // choose target: nearest enemy my team can see
+    let best = null, bestD = Infinity;
+    for (const e of g.fighters) {
+      if (e.team === f.team || !e.alive || !g.canSee(f.team, e)) continue;
+      const d = e.pos.distanceTo(f.pos);
+      if (d < bestD) { bestD = d; best = e; }
+    }
+    if (best && best !== this.target) { this.reaction = 0.55 - this.skill * 0.35 + Math.random() * 0.2; this.aimErr = (Math.random() - 0.5) * 0.4; }
+    this.target = best;
+    if (best) { this.lastSeen = best.pos.clone(); this.lastSeenAt = time; }
+
+    // reload when safe-ish
+    if (!best && f.ammo < WEAPON.magazine * 0.5) f.startReload();
+
+    // grenade over cover at last known position
+    if (!best && this.lastSeen && time - this.lastSeenAt < 3.5 && f.grenadeCooldown <= 0) {
+      const d = Math.hypot(this.lastSeen.x - f.pos.x, this.lastSeen.z - f.pos.z);
+      if (d > 7 && d < GRENADE.maxThrow && Math.random() < 0.35) {
+        g.combat.throwGrenade(f, this.lastSeen.x + (Math.random() - 0.5) * 2, this.lastSeen.z + (Math.random() - 0.5) * 2);
+      }
+    }
+
+    // pick mode
+    const prevMode = this.mode;
+    if (f.hp < 35 && best) this.mode = 'retreat';
+    else if (best) this.mode = 'fight';
+    else if (this.lastSeen && time - this.lastSeenAt < 5) this.mode = 'hunt';
+    else this.mode = 'advance';
+
+    if (this.mode !== prevMode) this.repathIn = 0;
+    if (this.repathIn > 0) return;
+    this.repathIn = this.mode === 'fight' ? 1.6 : 2.5;
+
+    let goal;
+    if (this.mode === 'retreat') goal = this.findCover(best);
+    else if (this.mode === 'fight') goal = this.findFightSpot(best);
+    else if (this.mode === 'hunt') goal = this.lastSeen;
+    else goal = this.objective();
+    this.setGoal(goal);
+  }
+
+  setGoal(goal) {
+    this.goal = goal;
+    const p = this.game.nav.findPath(this.f.pos.x, this.f.pos.z, goal.x, goal.z);
+    this.path = p || [];
+  }
+
+  objective() {
+    const g = this.game, z = g.zone;
+    // mostly contest the hill; sometimes flank via the fords
+    if (Math.random() < 0.25) {
+      const side = Math.random() < 0.5 ? -1 : 1;
+      return { x: side * (18 + Math.random() * 8), z: (this.f.team === 0 ? 1 : -1) * (5 + Math.random() * 10) };
+    }
+    const a = Math.random() * Math.PI * 2, r = Math.random() * z.radius * 0.8;
+    return { x: z.x + Math.cos(a) * r, z: z.z + Math.sin(a) * r };
+  }
+
+  // Sample nearby spots, prefer higher ground and a good firing distance with LOS.
+  findFightSpot(enemy) {
+    const f = this.f, t = this.game.terrain;
+    let best = { x: f.pos.x, z: f.pos.z }, bestS = -Infinity;
+    for (let k = 0; k < 10; k++) {
+      const a = Math.random() * Math.PI * 2, r = 2 + Math.random() * 6;
+      const x = THREE.MathUtils.clamp(f.pos.x + Math.cos(a) * r, -PLAY_LIMIT + 2, PLAY_LIMIT - 2);
+      const z = THREE.MathUtils.clamp(f.pos.z + Math.sin(a) * r, -PLAY_LIMIT + 2, PLAY_LIMIT - 2);
+      const h = t.heightAt(x, z);
+      const d = Math.hypot(enemy.pos.x - x, enemy.pos.z - z);
+      let s = (h - enemy.pos.y) * 0.8 - Math.abs(d - 18) * 0.15 - (t.isWater(x, z) ? 5 : 0);
+      if (t.lineOfSight(x, h + 1.6, z, enemy.pos.x, enemy.pos.y + CHEST, enemy.pos.z)) s += 3;
+      if (s > bestS) { bestS = s; best = { x, z }; }
+    }
+    return best;
+  }
+
+  // Find a spot where the threat has no line of sight.
+  findCover(enemy) {
+    const f = this.f, t = this.game.terrain;
+    for (let k = 0; k < 14; k++) {
+      const a = Math.random() * Math.PI * 2, r = 3 + Math.random() * 9;
+      const x = f.pos.x + Math.cos(a) * r, z = f.pos.z + Math.sin(a) * r;
+      if (Math.abs(x) > PLAY_LIMIT - 2 || Math.abs(z) > PLAY_LIMIT - 2) continue;
+      const h = t.heightAt(x, z);
+      if (!t.lineOfSight(enemy.pos.x, enemy.pos.y + 1.6, enemy.pos.z, x, h + 1.2, z)) return { x, z };
+    }
+    const home = this.game.spawnPoint(f.team);
+    return { x: home.x, z: home.z };
+  }
+
+  randomNear(x, z, r) {
+    return { x: THREE.MathUtils.clamp(x + (Math.random() - 0.5) * 2 * r, -PLAY_LIMIT + 2, PLAY_LIMIT - 2),
+             z: THREE.MathUtils.clamp(z + (Math.random() - 0.5) * 2 * r, -PLAY_LIMIT + 2, PLAY_LIMIT - 2) };
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "name": "starfight",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Mobile-first tactical 3D arena shooter for the browser",
+  "type": "module",
+  "scripts": {
+    "start": "node tools/serve.mjs",
+    "start:lan": "node tools/serve.mjs --host"
+  },
+  "engines": { "node": ">=20.11" }
+}

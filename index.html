@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#1b2430">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<title>Starfight</title>
+<link rel="stylesheet" href="src/style.css">
+<script type="importmap">
+  { "imports": { "three": "./vendor/three.module.min.js" } }
+</script>
+</head>
+<body>
+<div id="app"></div>
+
+<div id="touchLayer"></div>
+
+<div id="hud">
+  <div id="topbar">
+    <div class="team blue"><span id="scoreBlue">0</span></div>
+    <div id="center"><div id="timer">4:00</div><div id="zoneStatus">Gipfel: neutral</div></div>
+    <div class="team red"><span id="scoreRed">0</span></div>
+  </div>
+  <canvas id="minimap" width="128" height="128"></canvas>
+  <div id="killfeed"></div>
+  <div id="status">
+    <div id="hpBar"><div id="hpFill"></div><span id="hpText">100</span></div>
+    <div id="ammo">24 / 24</div>
+  </div>
+  <div id="elevation"></div>
+  <div id="respawn"></div>
+  <div id="hitmarker"></div>
+  <div id="vignette"></div>
+
+  <div id="stickMove" class="stick"><div class="knob"></div></div>
+  <div id="stickAim" class="stick aim"><div class="knob"></div></div>
+  <div id="stickGrenade" class="stick grenade"><div class="knob"></div></div>
+
+  <div id="btnGrenade" class="btn"><div id="grenadeCd"></div><span>Granate</span></div>
+  <div id="btnReload" class="btn"><span>Laden</span></div>
+
+  <div id="desktopHelp">WASD bewegen · Maus zielen · Linksklick feuern · Rechtsklick/G halten = Granate · R nachladen</div>
+</div>
+
+<div id="start" class="screen show">
+  <h1>STAR<span>FIGHT</span></h1>
+  <p class="tag">Taktische Arena · 3 gegen 3 · Kampf um den Gipfel</p>
+  <ul>
+    <li><b>Linker Daumen</b>: bewegen. Bergauf bist du langsamer, im Wasser noch mehr.</li>
+    <li><b>Rechter Daumen</b>: ziehen = zielen und feuern, kurz tippen = Feuerstoß aufs nächste Ziel.</li>
+    <li><b>Granate</b>: Knopf halten und ziehen, die Flugbahn wird angezeigt. Loslassen wirft.</li>
+    <li>Gegner siehst du nur mit Sichtlinie. Hügel und Deckung verstecken dich.</li>
+    <li>Von oben schießt du weiter und härter. Halte den Gipfel für Punkte. 120 Punkte gewinnen.</li>
+  </ul>
+  <button id="btnStart">Spiel starten</button>
+  <p class="hint">Am besten im Querformat spielen.</p>
+</div>
+
+<div id="gameover" class="screen">
+  <h1 id="resultTitle">Sieg!</h1>
+  <p id="resultScore" class="big">0 : 0</p>
+  <p id="resultStats"></p>
+  <button id="btnAgain">Nochmal</button>
+</div>
+
+<div id="rotate">Bitte Gerät ins Querformat drehen ↻</div>
+
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
