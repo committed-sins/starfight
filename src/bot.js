@@ -1,21 +1,26 @@
 // Bot brain: perception, tactical positioning (high ground, cover), aiming with
 // reaction time and error, reloading and grenades over cover.
 import * as THREE from 'three';
-import { WEAPON } from './fighter.js';
 import { GRENADE } from './combat.js';
 import { angleDiff } from './util.js';
 import { PLAY_LIMIT } from './terrain.js';
 
 export class BotBrain {
-  constructor(fighter, game, skill = 0.6) {
-    this.f = fighter; this.game = game; this.skill = skill;
+  constructor(fighter, game, diff) {
+    this.f = fighter; this.game = game;
+    this.setDifficulty(diff);
     this.path = []; this.goal = null; this.repathIn = 0;
     this.thinkIn = Math.random() * 0.3;
     this.target = null; this.lastSeen = null; this.lastSeenAt = -99;
-    this.reaction = 0; this.aimErr = 0;
+    this.reaction = 0; this.aimErr = 0; this.burstLeft = 4; this.burstPause = 0;
     this.strafe = Math.random() < 0.5 ? 1 : -1; this.strafeIn = 1;
     this.stuckT = 0; this.lastPos = new THREE.Vector3();
     this.mode = 'advance';
+  }
+
+  setDifficulty(diff) {
+    this.diff = diff; this.skill = diff.skill;
+    this.f.spreadMul = diff.spreadMul; // bots scatter more than the player
   }
 
   reset() { this.path = []; this.goal = null; this.target = null; this.lastSeen = null; this.mode = 'advance'; }
@@ -57,7 +62,7 @@ export class BotBrain {
     if (vis) {
       const t = this.target;
       const dist = f.pos.distanceTo(t.pos);
-      const lead = dist / WEAPON.bulletSpeed;
+      const lead = dist / f.weapon.bulletSpeed;
       const ax = t.pos.x + t.vel.x * lead, az = t.pos.z + t.vel.z * lead;
       const want = Math.atan2(az - f.pos.z, ax - f.pos.x);
       this.aimErr += (Math.random() - 0.5) * dt * 0.8;
@@ -68,9 +73,18 @@ export class BotBrain {
       this.reaction -= dt;
       f.aimPitch = Math.atan2(t.pos.y + t.chestH - (f.pos.y + f.chestH), dist);
       const aligned = Math.abs(angleDiff(f.facing, want)) < 0.12;
-      if (this.reaction <= 0 && aligned && dist < WEAPON.maxRange * 0.75 && f.canFire()) {
-        const aim = new THREE.Vector3(ax, t.pos.y + t.chestH + (Math.random() < this.skill * 0.2 ? t.bodyH - t.chestH - 0.15 : 0), az);
-        g.combat.fire(f, aim, time);
+      // fire in short bursts with pauses, like a person controlling recoil
+      this.burstPause -= dt;
+      if (this.reaction <= 0 && aligned && dist < f.weapon.maxRange * 0.75 && f.canFire() && this.burstPause <= 0) {
+        const miss = this.diff.aimErr * (0.3 + dist / 40);          // metres of aim error, grows with distance
+        const aim = new THREE.Vector3(
+          ax + (Math.random() - 0.5) * miss,
+          t.pos.y + t.chestH + (Math.random() < this.skill * 0.15 ? t.bodyH - t.chestH - 0.15 : 0) + (Math.random() - 0.5) * miss,
+          az + (Math.random() - 0.5) * miss);
+        if (g.combat.fire(f, aim, time) && --this.burstLeft <= 0) {
+          this.burstLeft = 3 + Math.floor(Math.random() * 4);
+          this.burstPause = 0.35 + Math.random() * 0.6 + (1 - this.skill) * 0.4;
+        }
       }
     } else if (f.vel.lengthSq() > 0.1) {
       const want = Math.atan2(f.vel.z, f.vel.x);
@@ -88,7 +102,7 @@ export class BotBrain {
       const d = e.pos.distanceTo(f.pos);
       if (d < bestD) { bestD = d; best = e; }
     }
-    if (best && best !== this.target) { this.reaction = 0.55 - this.skill * 0.35 + Math.random() * 0.2; this.aimErr = (Math.random() - 0.5) * 0.4; }
+    if (best && best !== this.target) { this.reaction = this.diff.reaction + Math.random() * 0.3; this.aimErr = (Math.random() - 0.5) * this.diff.aimErr * 1.5; }
     this.target = best;
     // got shot by someone we could not see: turn around and investigate
     if (!best && f.revealHint) {
@@ -98,7 +112,7 @@ export class BotBrain {
     if (best) { this.lastSeen = best.pos.clone(); this.lastSeenAt = time; }
 
     // reload when safe-ish
-    if (!best && f.ammo < WEAPON.magazine * 0.5) f.startReload();
+    if (!best && f.ammo < f.weapon.magazine * 0.5) f.startReload();
 
     // grenade over cover at last known position
     if (!best && this.lastSeen && time - this.lastSeenAt < 3.5 && f.grenadeCooldown <= 0) {

@@ -1,6 +1,6 @@
 // Ballistics: bullets with gravity, bouncing grenades, impacts and explosions.
 import * as THREE from 'three';
-import { WEAPON, RADIUS } from './fighter.js';
+import { RADIUS } from './fighter.js';
 
 const G = 9.81;
 export const GRENADE = { fuse: 2.2, radius: 5.5, damage: 95, cooldown: 9, maxThrow: 20 };
@@ -51,7 +51,8 @@ export class Combat {
     const dir = new THREE.Vector3().subVectors(aim, start);
     const dist = dir.length();
     // compensate for bullet drop
-    const tFlight = dist / WEAPON.bulletSpeed;
+    const W = shooter.weapon;
+    const tFlight = dist / W.bulletSpeed;
     dir.y += 0.5 * G * tFlight * tFlight;
     dir.normalize();
     // spread
@@ -64,27 +65,45 @@ export class Combat {
 
     const mesh = new THREE.Mesh(this.tracerGeo, this.tracerMats[shooter.team]);
     this.scene.add(mesh);
-    this.bullets.push({ pos: start, vel: dir.multiplyScalar(WEAPON.bulletSpeed), owner: shooter, travelled: 0, mesh });
+    this.bullets.push({ pos: start, vel: dir.multiplyScalar(W.bulletSpeed), owner: shooter, travelled: 0, mesh, w: W, visual: false });
     shooter.ammo--;
-    shooter.fireCooldown = WEAPON.fireInterval;
-    shooter.recoil = Math.min(0.06, shooter.recoil + WEAPON.recoil);
+    shooter.fireCooldown = W.fireInterval;
+    shooter.recoil = Math.min(0.06, shooter.recoil + W.recoil);
     shooter.revealedUntil = time + 1.2;
     if (shooter.ammo === 0) shooter.startReload();
     if (!shooter.isPlayer) this.spawnFx(start.clone(), this.flashMat, 0.09, 0.06, 2.5);
-    this.game.onShot?.(shooter);
+    this.game.onShot?.(shooter, this.bullets[this.bullets.length - 1]);
     return true;
   }
 
   throwGrenade(thrower, tx, tz, v0 = null) {
     if (!thrower.alive || thrower.grenadeCooldown > 0) return false;
     v0 = v0 || this.throwVelocity(thrower, tx, tz);
+    const pos = new THREE.Vector3(thrower.pos.x, thrower.pos.y + 1.6, thrower.pos.z);
+    this.spawnGrenade(thrower, pos, v0);
+    if (this.game.net && this.game.isLocal(thrower)) {
+      const r = (v) => [+v.x.toFixed(2), +v.y.toFixed(2), +v.z.toFixed(2)];
+      this.game.net.send({ t: 'nade', id: thrower.id, p: r(pos), v: r(v0) });
+    }
+    thrower.grenadeCooldown = GRENADE.cooldown * (thrower.gear?.has('grenadier') ? 0.65 : 1);
+    return true;
+  }
+
+  spawnGrenade(owner, pos, vel) {
     const mesh = new THREE.Mesh(this.grenadeGeo, this.grenadeMat);
     mesh.castShadow = true;
     this.scene.add(mesh);
-    const pos = new THREE.Vector3(thrower.pos.x, thrower.pos.y + 1.6, thrower.pos.z);
-    this.grenades.push({ pos, vel: v0, fuse: GRENADE.fuse, owner: thrower, mesh });
-    thrower.grenadeCooldown = GRENADE.cooldown;
-    return true;
+    this.grenades.push({ pos: pos.clone(), vel: vel.clone(), fuse: GRENADE.fuse, owner, mesh });
+  }
+
+  // A shot fired on another player's device: only a visual tracer, the shooter's device decides hits.
+  visualShot(shooter, p, v) {
+    const mesh = new THREE.Mesh(this.tracerGeo, this.tracerMats[shooter.team]);
+    this.scene.add(mesh);
+    const pos = new THREE.Vector3(...p);
+    this.bullets.push({ pos, vel: new THREE.Vector3(...v), owner: shooter, travelled: 0, mesh, w: shooter.weapon, visual: true });
+    this.spawnFx(pos, this.flashMat, 0.09, 0.06, 2.5);
+    shooter.revealedUntil = this.game.time + 1.2;
   }
 
   // 45°-ish lob; accounts for height difference to the target.
@@ -153,13 +172,14 @@ export class Combat {
     for (let i = this.bullets.length - 1; i >= 0; i--) {
       const b = this.bullets[i];
       let done = false;
-      const sub = Math.ceil((WEAPON.bulletSpeed * dt) / 0.4);
+      const W = b.w;
+      const sub = Math.ceil((W.bulletSpeed * dt) / 0.4);
       const h = dt / sub;
       for (let s = 0; s < sub && !done; s++) {
         b.vel.y -= G * h;
         b.pos.addScaledVector(b.vel, h);
-        b.travelled += WEAPON.bulletSpeed * h;
-        if (b.travelled > WEAPON.maxRange) { done = true; break; }
+        b.travelled += W.bulletSpeed * h;
+        if (b.travelled > W.maxRange) { done = true; break; }
         // fighters
         for (const f of fighters) {
           if (!f.alive || f.team === b.owner.team) continue;
@@ -167,10 +187,10 @@ export class Combat {
           const ry = b.pos.y - f.pos.y;
           if (dx * dx + dz * dz < RADIUS * RADIUS && ry > 0 && ry < f.bodyH) {
             const head = ry > f.bodyH - 0.3;
-            let dmg = WEAPON.damage * (head ? WEAPON.headMultiplier : 1);
-            dmg *= 1 - Math.min(0.4, b.travelled / WEAPON.maxRange * 0.5); // falloff
+            let dmg = W.damage * (head ? W.headMultiplier : 1);
+            dmg *= 1 - Math.min(0.4, b.travelled / W.maxRange * 0.5); // falloff
             if (b.owner.pos.y - f.pos.y > 2) dmg *= 1.15;                // high ground
-            this.game.damage(f, dmg, b.owner, head, time);
+            if (!b.visual) this.game.damage(f, dmg, b.owner, head, time);
             this.spawnFx(b.pos.clone(), this.bloodMat, 0.12, 0.35, 2);
             done = true; break;
           }
@@ -238,7 +258,7 @@ export class Combat {
       this.spawnFx(q, this.smokeMat, 0.7, 1.6 + Math.random(), 3, new THREE.Vector3(0, 0.9, 0));
     }
     for (const f of fighters) {
-      if (!f.alive) continue;
+      if (!f.alive || !this.game.isLocal(f)) continue; // each device applies blast damage to its own fighters
       const d = Math.hypot(f.pos.x - p.x, f.pos.y + f.chestH - p.y, f.pos.z - p.z);
       if (d > GRENADE.radius) continue;
       // cover protects: need LOS from blast to body

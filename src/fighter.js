@@ -4,19 +4,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PLAY_LIMIT, MAX_GRADE, WATER_LEVEL } from './terrain.js';
 
 export const TEAM_COLORS = [0x3d7bff, 0xff5a3c];
-export const WEAPON = {
-  magazine: 30,
-  fireInterval: 0.1,
-  reloadTime: 2.2,
-  bulletSpeed: 110,     // m/s, bullets drop under gravity
-  damage: 15,
-  headMultiplier: 2.0,
-  baseSpread: 0.010,
-  moveSpread: 0.03,
-  airSpread: 0.06,
-  recoil: 0.008,
-  maxRange: 90,
-};
+import { WEAPONS } from './loadout.js';
+export const WEAPON = WEAPONS.rifle; // default weapon (kept for older imports)
 export const RADIUS = 0.4;
 const SPEED = 4.6, SPRINT = 1.45, CROUCH_SPEED = 0.5, GRAVITY = 18, JUMP_V = 6.2;
 
@@ -33,7 +22,10 @@ export class Fighter {
     this.hp = 100;
     this.alive = true;
     this.respawnTimer = 0;
-    this.ammo = WEAPON.magazine;
+    this.weapon = WEAPONS.rifle;
+    this.gear = new Set();
+    this.spreadMul = 1;
+    this.ammo = this.weapon.magazine;
     this.reloadTimer = 0;
     this.fireCooldown = 0;
     this.recoil = 0;
@@ -123,11 +115,18 @@ export class Fighter {
     this.mesh = g;
   }
 
+  applyLoadout(lo) {
+    this.weapon = WEAPONS[lo.weapon] || WEAPONS.rifle;
+    this.gear = new Set(lo.gear || []);
+    this.camo = lo.camo || 'black';
+    this.maxHp = this.gear.has('vest') ? 125 : 100;
+  }
+
   spawn(x, z, terrain) {
     this.pos.set(x, terrain.heightAt(x, z), z);
     this.hp = this.maxHp;
     this.alive = true;
-    this.ammo = WEAPON.magazine;
+    this.ammo = this.weapon.magazine;
     this.reloadTimer = 0;
     this.lastDamageAt = -99;
     this.crouch = false; this.crouchAmt = 0; this.airborne = false; this.vy = 0;
@@ -154,7 +153,7 @@ export class Fighter {
       const nx = dir.x / len, nz = dir.z / len;
       const probe = 0.6;
       const grade = (terrain.heightAt(this.pos.x + nx * probe, this.pos.z + nz * probe) - ground) / probe;
-      let speed = SPEED * Math.min(1, len);
+      let speed = SPEED * Math.min(1, len) * (this.gear.has('boots') ? 1.08 : 1);
       if (this.sprinting && !this.crouch) speed *= SPRINT;
       if (this.crouch) speed *= CROUCH_SPEED;
       if (!this.airborne) {
@@ -229,24 +228,24 @@ export class Fighter {
     this.recoil = Math.max(0, this.recoil - dt * 0.08);
     if (this.reloadTimer > 0) {
       this.reloadTimer -= dt;
-      if (this.reloadTimer <= 0) { this.reloadTimer = 0; this.ammo = WEAPON.magazine; }
+      if (this.reloadTimer <= 0) { this.reloadTimer = 0; this.ammo = this.weapon.magazine; }
     }
-    if (time - this.lastDamageAt > 5 && this.hp < this.maxHp) this.hp = Math.min(this.maxHp, this.hp + 12 * dt);
+    if (time - this.lastDamageAt > 5 && this.hp < this.maxHp) this.hp = Math.min(this.maxHp, this.hp + (this.gear.has('medkit') ? 24 : 12) * dt);
   }
 
   startReload() {
-    if (this.reloadTimer > 0 || this.ammo === WEAPON.magazine || !this.alive) return;
-    this.reloadTimer = WEAPON.reloadTime;
+    if (this.reloadTimer > 0 || this.ammo === this.weapon.magazine || !this.alive) return;
+    this.reloadTimer = this.weapon.reloadTime;
   }
 
   canFire() { return this.alive && this.fireCooldown <= 0 && this.reloadTimer <= 0 && this.ammo > 0 && !this.sprinting; }
 
   currentSpread() {
-    let s = WEAPON.baseSpread + WEAPON.moveSpread * this.moving + this.recoil;
-    if (this.airborne) s += WEAPON.airSpread;
+    let s = this.weapon.baseSpread + this.weapon.moveSpread * this.moving + this.recoil;
+    if (this.airborne) s += this.weapon.airSpread;
     s *= 1 - this.crouchAmt * 0.35;
     if (this.ads) s *= 0.35;
-    return s;
+    return s * this.spreadMul;
   }
 
   syncMesh() {

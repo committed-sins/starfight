@@ -29,6 +29,20 @@ Jeder andere statische Webserver funktioniert ebenso (die Seite muss über `http
 - **Granaten** fliegen im Bogen, prallen vom Gelände ab und schaden nur mit Sichtlinie zur Explosion: Deckung schützt.
 - **Leben** regeneriert sich, wenn du 4,5 Sekunden keinen Schaden nimmst. Magazin 30 Schuss, Nachladen 2,2 s.
 
+## Gegner, Tokens und Shop
+
+- **Schwierigkeit** (Startbildschirm): Leicht, Normal oder Schwer. Bots streuen stärker als du (Leicht 3,2-fach, Normal 2,2-fach, Schwer 1,4-fach), reagieren verzögert, zielen mit Fehlern, die mit der Entfernung wachsen, und schießen in kurzen Feuerstößen.
+- **Tokens** gibt es nach jedem Match: Sieg 100, Unentschieden 50, Niederlage 25, dazu 5 pro Abschuss. Leicht gibt 75 %, Schwer 150 %, Mehrspieler 120 %. Der Stand wird im Browser gespeichert (localStorage).
+- **Shop**: Waffen (Sturmgewehr, Maschinenpistole, Präzisionsgewehr mit Zielfernrohr), Ausrüstung (Schutzweste, leichte Stiefel, Granatgurt, Sanitätsset) und Tarnmuster für die Waffe.
+
+## Mehrspieler
+
+1. Einer startet den Server mit `npm run start:lan`. Der Server zeigt die WLAN-Adresse an.
+2. Alle öffnen diese Adresse, tippen auf **Mehrspieler** und geben denselben **Raumcode** ein (bis zu 6 Spieler).
+3. Wer zuerst im Raum ist, ist Host und startet das Match. Freie Plätze füllen Bots auf, die beim Host laufen.
+
+Technik: Jedes Gerät simuliert seine eigene Spielfigur und meldet Position, Schüsse und Granaten etwa 20-mal pro Sekunde. Treffer entscheidet das Gerät des Schützen, Granatenschaden das Gerät des Getroffenen. Der Host verwaltet Bots, Gipfel, Punkte und Zeit. Verlässt der Host den Raum, übernimmt der nächste Spieler. Der Server (`tools/serve.mjs`, ohne Abhängigkeiten) leitet nur Nachrichten innerhalb eines Raums weiter. Fürs Spielen übers Internet muss er auf einem erreichbaren Rechner laufen (bei HTTPS automatisch über `wss://`).
+
 ## Steuerung
 
 | Handy | Desktop | Aktion |
@@ -58,7 +72,10 @@ Die Empfindlichkeit fürs Umsehen lässt sich im Startbildschirm einstellen.
 | `src/combat.js` | Geschosse, Granaten, Effekte |
 | `src/bot.js` | Bot-KI: Ziele, Höhe und Deckung suchen, Zielen mit Reaktionszeit |
 | `src/input.js` | Virtuelle Joysticks und Knöpfe, Tastatur/Maus |
-| `src/hud.js` | Anzeige, Minimap, Menüs |
+| `src/hud.js` | Anzeige, Minimap, Menüs, Shop, Lobby |
+| `src/loadout.js` | Waffen, Ausrüstung, Tarnmuster, Schwierigkeitsstufen, Tokens (Profil) |
+| `src/net.js` | WebSocket-Client für Mehrspieler-Räume |
+| `tools/serve.mjs` | Webserver und WebSocket-Relay für Räume |
 
 Zum Testen der Logik ohne Rendering: in der Browser-Konsole `game.simulate(30)` (30 Sekunden Spielzeit).
 
@@ -66,5 +83,5 @@ Zum Testen der Logik ohne Rendering: in der Browser-Konsole `game.simulate(30)` 
 
 - Mehrere Klassen (Scharfschütze, MG, Sanitäter) und Ducken/Hinlegen
 - Geräusche, echte Modelle und Animationen (glTF)
-- Online-Mehrspieler (WebSocket-Server mit autoritativer Simulation)
+- Server-autoritativer Mehrspieler gegen Schummeln
 - Mehr Karten, zerstörbare Deckung, Tag/Nacht

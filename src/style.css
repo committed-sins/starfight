@@ -134,3 +134,38 @@ body.locked #desktopHelp { opacity: 0; transition: opacity 4s 3s; }
 #btnStart { opacity: .5; pointer-events: none; }
 body.ready #btnStart { opacity: 1; pointer-events: auto; }
 #fps { position: fixed; z-index: 20; left: 8px; bottom: 60px; font: 12px monospace; background: rgba(0,0,0,.6); padding: 2px 6px; border-radius: 4px; pointer-events: none; }
+
+/* ---- menus, shop, lobby ---- */
+.screen h2 { margin: 0 0 12px; font: 800 30px system-ui; letter-spacing: 2px; display: flex; gap: 14px; align-items: center; justify-content: center; }
+.screen .row { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; margin: 10px 0; }
+.screen button.secondary { font-size: 15px; padding: 10px 20px; color: #fff; background: rgba(255,255,255,.12); box-shadow: inset 0 0 0 1px rgba(255,255,255,.3); }
+.screen button:disabled { opacity: .45; }
+.tokens-bar { display: inline-flex; align-items: center; gap: 6px; font-size: 15px; margin: 0 0 12px; background: rgba(0,0,0,.35); padding: 4px 12px; border-radius: 20px; }
+.tokens-bar.small { font-size: 14px; margin: 0; }
+.coin { display: inline-block; width: 16px; height: 16px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff3b0, #e5a823 55%, #a8700c); box-shadow: 0 0 0 1px #7a5208; }
+.seg { display: flex; gap: 4px; align-items: center; margin: 12px 0 4px; font-size: 13px; }
+.seg span { opacity: .8; margin-right: 6px; }
+.seg button { font: 600 13px system-ui; padding: 6px 12px; border-radius: 6px; background: rgba(255,255,255,.1); color: #fff; box-shadow: none; }
+.seg button.on { background: #ffb23f; color: #1b2430; }
+#shopList { width: min(900px, 100%); text-align: left; }
+#shopList h3 { margin: 12px 0 6px; font-size: 15px; letter-spacing: 1px; opacity: .85; text-transform: uppercase; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; }
+.card { background: rgba(255,255,255,.07); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 4px; box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); }
+.card.equipped { box-shadow: inset 0 0 0 2px #ffb23f; }
+.card p { margin: 0; font-size: 12px; opacity: .8; flex: 1; }
+.card .stats { font-size: 11px; opacity: .65; }
+.card button { font: 700 13px system-ui; padding: 7px 10px; border-radius: 7px; margin-top: 4px; box-shadow: none; }
+.card button.on { background: #3fae5f; color: #fff; }
+.swatch { display: flex; gap: 3px; } .swatch i { width: 22px; height: 12px; border-radius: 3px; }
+#mp label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; margin: 6px auto; width: 240px; text-align: left; }
+#mp input { font: 600 18px system-ui; padding: 8px 10px; border-radius: 8px; border: 0; background: rgba(255,255,255,.9); color: #111; user-select: text; -webkit-user-select: text; }
+#mp .code { font-size: 26px; letter-spacing: 4px; color: #ffb23f; }
+#lobbyTeams { display: flex; gap: 14px; justify-content: center; }
+.tm { min-width: 160px; background: rgba(0,0,0,.3); border-radius: 10px; padding: 8px 14px; text-align: left; }
+.tm h4 { margin: 0 0 6px; } .tm.blue h4 { color: #8fb8ff; } .tm.red h4 { color: #ff9a85; }
+.tm ul { list-style: none; padding: 0; margin: 0; font-size: 14px; line-height: 1.6; background: none; }
+.tm li.bot { opacity: .6; } .tm li.me { font-weight: 800; }
+.error { color: #ff8a7a; min-height: 1em; }
+.screen { justify-content: safe center; touch-action: pan-y; }
+.card button:disabled { background: rgba(255,255,255,.15); color: rgba(255,255,255,.7); }
+.card button.on:disabled { background: #3fae5f; color: #fff; opacity: .8; }

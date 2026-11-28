@@ -1,7 +1,7 @@
 // HTML overlay: crosshair, scores, health, ammo, kill feed, minimap, damage indicators, menus.
 import { HALF } from './terrain.js';
-import { WEAPON } from './fighter.js';
 import { GRENADE } from './combat.js';
+import { WEAPONS, GEAR, CAMOS, DIFFICULTY } from './loadout.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -19,10 +19,35 @@ export class Hud {
     this.mctx = this.minimap.getContext('2d');
     this.mapImage = this.renderHeightImage();
     this.hitT = 0; this.hurtT = 0;
-    this.el.ammoMax.textContent = WEAPON.magazine;
 
-    $('btnStart').addEventListener('click', () => this.launch());
-    $('btnAgain').addEventListener('click', () => this.launch());
+    $('btnStart').addEventListener('click', () => { if (this.g.mode === 'mp') this.g.leaveRoom(); this.launch(); });
+    $('btnAgain').addEventListener('click', () => {
+      if (this.g.mode === 'mp') { this.showScreen('mp'); this.lobby(); } else this.launch();
+    });
+    $('btnMenu').addEventListener('click', () => { if (this.g.mode === 'mp') this.g.leaveRoom(); this.showScreen('start'); });
+    $('btnShop').addEventListener('click', () => { this.renderShop(); this.showScreen('shop'); });
+    $('btnHelp').addEventListener('click', () => this.showScreen('help'));
+    for (const b of document.querySelectorAll('.back')) b.addEventListener('click', () => this.showScreen('start'));
+    for (const b of document.querySelectorAll('#diffSel button')) b.addEventListener('click', () => {
+      this.g.profile.difficulty = b.dataset.d; this.g.profile.save(); this.refreshMenu();
+    });
+    // multiplayer
+    $('btnMp').addEventListener('click', () => {
+      $('mpName').value = this.g.profile.name || '';
+      if (!$('mpRoom').value) $('mpRoom').value = Math.random().toString(36).slice(2, 6).toUpperCase();
+      $('mpError').textContent = '';
+      this.showScreen('mp'); this.lobby();
+    });
+    $('btnJoin').addEventListener('click', () => {
+      const name = $('mpName').value.trim() || 'Spieler';
+      const room = $('mpRoom').value.trim().toUpperCase() || 'LOBBY';
+      $('mpError').textContent = '';
+      this.g.joinRoom(room, name);
+      this.lobby();
+    });
+    $('btnMpStart').addEventListener('click', () => this.launch());
+    $('btnMpLeave').addEventListener('click', () => { this.g.leaveRoom(); this.showScreen('start'); });
+    this.refreshMenu();
     const sens = $('sens');
     sens.value = this.g.input.sensitivity;
     sens.addEventListener('input', () => { this.g.input.sensitivity = Number(sens.value); localStorage.setItem('sf-sens', sens.value); });
@@ -61,9 +86,67 @@ export class Hud {
     return c;
   }
 
+  refreshMenu() {
+    const p = this.g.profile;
+    for (const el of document.querySelectorAll('.tokens')) el.textContent = p.tokens;
+    for (const b of document.querySelectorAll('#diffSel button')) b.classList.toggle('on', b.dataset.d === p.difficulty);
+  }
+
+  renderShop() {
+    const p = this.g.profile, list = $('shopList');
+    const section = (title, items, kind) => {
+      const cards = Object.values(items).map((it) => {
+        const owned = p.owned.has(it.id), eq = p.isEquipped(it.id);
+        const swatch = kind === 'camo' ? `<div class="swatch">${it.colors.map((c) => `<i style="background:#${c.toString(16).padStart(6, '0')}"></i>`).join('')}</div>` : '';
+        const stats = kind === 'weapon' ? `<div class="stats">Schaden ${it.damage} · ${Math.round(60 / it.fireInterval)} Schuss/min · Magazin ${it.magazine}</div>` : '';
+        let btn;
+        if (!owned) btn = `<button data-buy="${it.id}" ${p.tokens < it.price ? 'disabled' : ''}>Kaufen · ${it.price}</button>`;
+        else if (kind === 'gear') btn = `<button data-eq="${it.id}" class="${eq ? 'on' : ''}">${eq ? 'Aktiv' : 'Aktivieren'}</button>`;
+        else btn = `<button data-eq="${it.id}" class="${eq ? 'on' : ''}" ${eq ? 'disabled' : ''}>${eq ? 'Ausgerüstet' : 'Ausrüsten'}</button>`;
+        return `<div class="card ${eq ? 'equipped' : ''}"><b>${it.name}</b>${swatch}<p>${it.desc || ''}</p>${stats}${btn}</div>`;
+      }).join('');
+      return `<h3>${title}</h3><div class="cards">${cards}</div>`;
+    };
+    list.innerHTML = section('Waffen', WEAPONS, 'weapon') + section('Ausrüstung', GEAR, 'gear') + section('Tarnmuster', CAMOS, 'camo');
+    list.querySelectorAll('[data-buy]').forEach((b) => b.addEventListener('click', () => {
+      if (p.buy(b.dataset.buy)) { if (WEAPONS[b.dataset.buy] || CAMOS[b.dataset.buy]) p.equip(b.dataset.buy); }
+      this.afterLoadoutChange();
+    }));
+    list.querySelectorAll('[data-eq]').forEach((b) => b.addEventListener('click', () => { p.equip(b.dataset.eq); this.afterLoadoutChange(); }));
+    this.refreshMenu();
+  }
+
+  afterLoadoutChange() {
+    this.renderShop();
+    if (this.g.mode === 'solo') this.g.setupSolo();
+  }
+
+  lobby() {
+    const g = this.g, n = g.net;
+    $('mpJoin').hidden = !!n;
+    $('mpLobby').hidden = !n;
+    $('btnMpLeave').textContent = n ? 'Raum verlassen' : 'Zurück';
+    if (!n) return;
+    $('lobbyRoom').textContent = n.room;
+    const slots = g.slots || [];
+    const team = (t) => slots.filter((s) => s.team === t).map((s) =>
+      `<li class="${s.bot ? 'bot' : ''} ${s.id === 'p' + n.id ? 'me' : ''}">${s.bot ? '🤖 ' : ''}${escapeHtml(s.name)}${s.owner === n.host && !s.bot ? ' ★' : ''}</li>`).join('');
+    $('lobbyTeams').innerHTML = `<div class="tm blue"><h4>Team Blau</h4><ul>${team(0)}</ul></div><div class="tm red"><h4>Team Rot</h4><ul>${team(1)}</ul></div>`;
+    $('btnMpStart').hidden = !n.isHost;
+    $('lobbyWait').hidden = n.isHost;
+  }
+
+  netError(msg) {
+    $('mpError').textContent = msg;
+    if (this.g.state === 'play') this.g.state = 'menu';
+    this.showScreen('mp');
+    this.lobby();
+  }
+
   reset() { this.el.feed.innerHTML = ''; this.el.dmg.innerHTML = ''; }
 
   showScreen(id) {
+    if (id === 'start') this.refreshMenu();
     for (const s of document.querySelectorAll('.screen')) s.classList.toggle('show', s.id === id);
     document.body.classList.toggle('playing', id === null);
   }
@@ -85,45 +168,50 @@ export class Hud {
 
   killFeed(killer, victim, head) {
     const row = document.createElement('div');
-    const kc = killer ? (killer.team === 0 ? 'blue' : 'red') : '';
-    const vc = victim.team === 0 ? 'blue' : 'red';
+    const mine = this.g.player.team;
+    const kc = killer ? (killer.team === mine ? 'blue' : 'red') : '';
+    const vc = victim.team === mine ? 'blue' : 'red';
     const how = !killer || killer === victim ? '✸' : head ? '⊕' : '▸';
     row.innerHTML = killer && killer !== victim
-      ? `<span class="${kc}">${killer.name}</span> ${how} <span class="${vc}">${victim.name}</span>`
-      : `<span class="${vc}">${victim.name}</span> ${how}`;
+      ? `<span class="${kc}">${escapeHtml(killer.name)}</span> ${how} <span class="${vc}">${escapeHtml(victim.name)}</span>`
+      : `<span class="${vc}">${escapeHtml(victim.name)}</span> ${how}`;
     this.el.feed.prepend(row);
     setTimeout(() => row.remove(), 5000);
     while (this.el.feed.children.length > 4) this.el.feed.lastChild.remove();
   }
 
-  gameOver(won) {
-    const g = this.g;
-    $('resultTitle').textContent = won === 0 ? 'Sieg!' : won === 1 ? 'Niederlage' : 'Unentschieden';
-    $('resultScore').textContent = `${g.score[0]} : ${g.score[1]}`;
-    const p = g.player;
+  gameOver(result, tokens) {
+    const g = this.g, p = g.player;
+    $('resultTitle').textContent = result === 'win' ? 'Sieg!' : result === 'loss' ? 'Niederlage' : 'Unentschieden';
+    const mine = g.score[p.team], theirs = g.score[1 - p.team];
+    $('resultScore').textContent = `${mine} : ${theirs}`;
     $('resultStats').textContent = `Abschüsse ${p.kills} · Tode ${p.deaths}`;
+    $('resultTokens').innerHTML = `<span class="coin"></span>+${tokens} Tokens (gesamt ${g.profile.tokens})`;
+    $('btnAgain').textContent = g.mode === 'mp' ? 'Zur Lobby' : 'Nochmal';
+    this.refreshMenu();
     this.showScreen('gameover');
   }
 
   update(dt, time) {
     const g = this.g, p = g.player, e = this.el;
     if (g.state !== 'play') return;
-    e.scoreBlue.textContent = g.score[0];
-    e.scoreRed.textContent = g.score[1];
+    e.scoreBlue.textContent = g.score[p.team];
+    e.scoreRed.textContent = g.score[1 - p.team];
     const t = Math.max(0, Math.ceil(g.timeLeft));
     e.timer.textContent = `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
 
     const z = g.zone;
     let zs = 'Gipfel: neutral', zc = '';
     if (g.zoneContested) { zs = 'Gipfel umkämpft'; zc = 'contested'; }
-    else if (g.zoneCapturing >= 0 && g.zoneCapturing !== z.owner) { zs = `Einnahme ${Math.round(z.progress * 100)}%`; zc = g.zoneCapturing === 0 ? 'blue' : 'red'; }
-    else if (z.owner >= 0) { zs = z.owner === 0 ? 'Gipfel gehalten' : 'Gegner hält Gipfel'; zc = z.owner === 0 ? 'blue' : 'red'; }
+    else if (g.zoneCapturing >= 0 && g.zoneCapturing !== z.owner) { zs = `Einnahme ${Math.round(z.progress * 100)}%`; zc = g.zoneCapturing === p.team ? 'blue' : 'red'; }
+    else if (z.owner >= 0) { zs = z.owner === p.team ? 'Gipfel gehalten' : 'Gegner hält Gipfel'; zc = z.owner === p.team ? 'blue' : 'red'; }
     e.zone.textContent = zs; e.zone.className = zc;
 
-    e.hpFill.style.width = `${p.hp}%`;
+    e.hpFill.style.width = `${p.hp / p.maxHp * 100}%`;
     e.hpFill.classList.toggle('low', p.hp < 35);
     e.hpText.textContent = Math.ceil(p.hp);
     e.ammo.textContent = p.reloadTimer > 0 ? '…' : p.ammo;
+    e.ammoMax.textContent = p.weapon.magazine;
     e.ammo.classList.toggle('low', p.ammo <= 5);
     e.reload.classList.toggle('busy', p.reloadTimer > 0);
     e.gCd.style.height = `${(p.grenadeCooldown / GRENADE.cooldown) * 100}%`;
@@ -181,14 +269,14 @@ export class Hud {
     c.drawImage(img, (-HALF - p.pos.x) * scale, (-HALF - p.pos.z) * scale, img.width * k * scale, img.height * k * scale);
     const toM = (x, z) => [(x - p.pos.x) * scale, (z - p.pos.z) * scale];
     const [zx, zy] = toM(g.zone.x, g.zone.z);
-    c.strokeStyle = g.zone.owner === 0 ? '#4f8fff' : g.zone.owner === 1 ? '#ff5f3f' : '#fff';
+    c.strokeStyle = g.zone.owner === p.team ? '#4f8fff' : g.zone.owner >= 0 ? '#ff5f3f' : '#fff';
     c.lineWidth = 2;
     c.beginPath(); c.arc(zx, zy, g.zone.radius * scale, 0, Math.PI * 2); c.stroke();
     for (const f of g.fighters) {
       if (!f.alive || f.isPlayer) continue;
       if (f.team !== p.team && !g.canSee(p.team, f)) continue;
       const [x, y] = toM(f.pos.x, f.pos.z);
-      c.fillStyle = f.team === 0 ? '#5f9cff' : '#ff5f3f';
+      c.fillStyle = f.team === p.team ? '#5f9cff' : '#ff5f3f';
       c.beginPath(); c.arc(x, y, 3.2, 0, Math.PI * 2); c.fill();
     }
     c.restore();
@@ -199,3 +287,5 @@ export class Hud {
     c.beginPath(); c.moveTo(s / 2, s / 2 - 6); c.lineTo(s / 2 + 4.5, s / 2 + 5); c.lineTo(s / 2 - 4.5, s / 2 + 5); c.fill();
   }
 }
+
+function escapeHtml(t) { return String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }

@@ -56,24 +56,61 @@
 <div id="start" class="screen show">
   <h1>STAR<span>FIGHT</span></h1>
   <p class="tag">Taktischer Ego-Shooter · 3 gegen 3 · Kampf um den Gipfel</p>
+  <div class="tokens-bar"><span class="coin"></span><b class="tokens">0</b> Tokens</div>
+  <button id="btnStart">Gegen Bots spielen</button>
+  <div class="seg" id="diffSel"><span>Gegner:</span><button data-d="easy">Leicht</button><button data-d="normal">Normal</button><button data-d="hard">Schwer</button></div>
+  <div class="row">
+    <button class="secondary" id="btnMp">Mehrspieler</button>
+    <button class="secondary" id="btnShop">Shop</button>
+    <button class="secondary" id="btnHelp">Steuerung</button>
+  </div>
+  <label class="sens">Empfindlichkeit <input id="sens" type="range" min="0.3" max="2.5" step="0.1"></label>
+  <p class="hint">Am besten im Querformat spielen. Am PC: Maus wird beim Start gefangen, Esc gibt sie frei.</p>
+</div>
+
+<div id="help" class="screen">
+  <h2>Steuerung</h2>
   <ul>
     <li><b>Linker Daumen</b>: laufen. Ganz nach vorne schieben = sprinten. Bergauf bist du langsamer, im Wasser noch mehr.</li>
     <li><b>Rechter Daumen</b>: wischen zum Umsehen. <b>Feuer</b> halten schießt, du kannst dabei weiter wischen.</li>
     <li><b>Visier</b> zum genauen Zielen, <b>Ducken</b> macht dich kleiner und ruhiger, <b>Sprung</b> über Deckung.</li>
     <li><b>Granate</b> halten zeigt die Flugbahn, loslassen wirft.</li>
+    <li>Am PC: WASD, Maus, Linksklick feuern, Rechtsklick Visier, Leertaste springen, C ducken, Shift sprinten, G Granate, R nachladen.</li>
     <li>Geschosse fallen mit der Entfernung. Kopftreffer zählen doppelt. Von oben siehst du weiter.</li>
-    <li>Haltet den Gipfel für Punkte. 150 Punkte oder die Führung nach 5 Minuten gewinnen.</li>
+    <li>Haltet den Gipfel für Punkte. 150 Punkte oder die Führung nach 5 Minuten gewinnen. Siege bringen Tokens für den Shop.</li>
   </ul>
-  <label class="sens">Empfindlichkeit <input id="sens" type="range" min="0.3" max="2.5" step="0.1"></label>
-  <button id="btnStart">Spiel starten</button>
-  <p class="hint">Am besten im Querformat spielen. Am PC: Maus wird beim Start gefangen, Esc gibt sie frei.</p>
+  <button class="secondary back">Zurück</button>
+</div>
+
+<div id="shop" class="screen">
+  <h2>Shop <span class="tokens-bar small"><span class="coin"></span><b class="tokens">0</b></span></h2>
+  <div id="shopList"></div>
+  <button class="secondary back">Zurück</button>
+</div>
+
+<div id="mp" class="screen">
+  <h2>Mehrspieler</h2>
+  <div id="mpJoin">
+    <label>Dein Name <input id="mpName" maxlength="16" autocomplete="off"></label>
+    <label>Raumcode <input id="mpRoom" maxlength="8" autocomplete="off" style="text-transform:uppercase"></label>
+    <div class="row"><button id="btnJoin">Raum betreten</button></div>
+    <p class="hint">Alle Spieler öffnen dieselbe Adresse und geben denselben Raumcode ein. Leere Plätze füllen Bots auf.</p>
+  </div>
+  <div id="mpLobby" hidden>
+    <p>Raum <b id="lobbyRoom" class="code"></b></p>
+    <div id="lobbyTeams"></div>
+    <div class="row"><button id="btnMpStart">Match starten</button><span id="lobbyWait" class="hint">Warte auf den Host …</span></div>
+  </div>
+  <p id="mpError" class="error"></p>
+  <button class="secondary" id="btnMpLeave">Zurück</button>
 </div>
 
 <div id="gameover" class="screen">
   <h1 id="resultTitle">Sieg!</h1>
   <p id="resultScore" class="big">0 : 0</p>
   <p id="resultStats"></p>
-  <button id="btnAgain">Nochmal</button>
+  <p id="resultTokens" class="tokens-bar"></p>
+  <div class="row"><button id="btnAgain">Nochmal</button><button class="secondary" id="btnMenu">Menü</button></div>
 </div>
 
 <div id="rotate">Bitte Gerät ins Querformat drehen ↻</div>

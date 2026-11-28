@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { Terrain } from './terrain.js';
 import { NavGrid } from './nav.js';
-import { Fighter, WEAPON } from './fighter.js';
+import { Fighter } from './fighter.js';
 import { Combat, GRENADE } from './combat.js';
 import { BotBrain } from './bot.js';
 import { Input } from './input.js';
@@ -10,6 +10,10 @@ import { Hud } from './hud.js';
 import { ViewModel } from './viewmodel.js';
 import { QUALITY, makeTextures, setupSky, terrainMaterial, makeGrass, waterMaterial } from './gfx.js';
 import { angleDiff } from './util.js';
+import { Profile, DIFFICULTY, WEAPONS, CAMOS } from './loadout.js';
+import { Net } from './net.js';
+
+const BOT_NAMES = [['Falke', 'Kobra', 'Adler'], ['Viper', 'Wolf', 'Luchs']];
 
 const MATCH = { duration: 300, winScore: 150, killPoints: 5, respawn: 4, viewRange: 70, fov: 74, adsFov: 46 };
 
@@ -67,17 +71,14 @@ class Game {
     this.muzzleLight = new THREE.PointLight(0xffb060, 0, 8, 2);
     this.scene.add(this.muzzleLight);
 
-    const names = [['Du', 'Falke', 'Kobra'], ['Viper', 'Wolf', 'Luchs']];
+    this.profile = new Profile();
     this.fighters = [];
     this.bots = [];
-    for (let team = 0; team < 2; team++) for (let k = 0; k < 3; k++) {
-      const isPlayer = team === 0 && k === 0;
-      const f = new Fighter(names[team][k], team, isPlayer);
-      this.fighters.push(f);
-      this.scene.add(f.mesh);
-      if (isPlayer) this.player = f;
-      else this.bots.push(new BotBrain(f, this, 0.6));
-    }
+    this.byId = new Map();
+    this.net = null;
+    this.mode = 'solo';
+    this.netT = 0; this.gsT = 0;
+    this.setupSolo();
     this.hud = new Hud(this);
     this.visibility = [new Set(), new Set()];
     this.visTimer = 0;
@@ -139,6 +140,190 @@ class Game {
     this.scene.add(posts, ring, pole, flag);
   }
 
+  // ---------------- roster (who is in the match, who controls whom) ----------------
+  isLocal(f) { return !this.net || f.owner === this.net.id; }
+  isAuthority() { return !this.net || this.net.isHost; }
+
+  setRoster(slots) {
+    const old = new Map(this.fighters.map((f) => [f.id, f]));
+    const next = [];
+    for (const s of slots) {
+      const me = this.net ? s.id === 'p' + this.net.id : s.id === 'me';
+      let f = old.get(s.id);
+      if (!f || f.team !== s.team || f.isPlayer !== me) {
+        if (f) this.scene.remove(f.mesh);
+        f = new Fighter(s.name, s.team, me);
+        f.id = s.id;
+        this.scene.add(f.mesh);
+        f.applyLoadout(s.loadout || {});
+        const p = this.spawnPoint(f.team); f.spawn(p.x, p.z, this.terrain);
+        if (this.net && !me) f.alive = false, f.respawnTimer = 0, f.awaitingState = true;
+      }
+      old.delete(s.id);
+      f.name = s.name; f.owner = s.owner; f.isBot = !!s.bot;
+      f.applyLoadout(s.loadout || {});
+      f.hp = Math.min(f.hp, f.maxHp);
+      next.push(f);
+    }
+    for (const f of old.values()) this.scene.remove(f.mesh);
+    this.fighters = next;
+    this.byId = new Map(next.map((f) => [f.id, f]));
+    this.player = next.find((f) => f.isPlayer);
+    const diff = DIFFICULTY[this.profile.difficulty] || DIFFICULTY.normal;
+    this.bots = next.filter((f) => f.isBot && this.isLocal(f)).map((f) => {
+      const b = this.bots.find((b) => b.f === f) || new BotBrain(f, this, diff);
+      b.setDifficulty(diff);
+      return b;
+    });
+    for (const f of next) {
+      if (!f.isBot) f.spreadMul = 1;
+      if (f.marker) { f.marker.visible = f.team === this.player.team; f.marker.material.color.setHex(f.isBot ? 0x3d7bff : 0x7fd1ff); }
+    }
+    this.viewModel?.setLoadout(this.player.weapon.id, CAMOS[this.player.camo] || CAMOS.black);
+  }
+
+  setupSolo() {
+    const lo = this.profile.loadout();
+    const botLo = [{ weapon: 'rifle' }, { weapon: 'smg' }, { weapon: 'dmr' }];
+    const slots = [{ id: 'me', name: this.profile.name || 'Du', team: 0, loadout: lo }];
+    for (let t = 0; t < 2; t++) for (let k = 0; k < 3; k++) {
+      if (t === 0 && k === 2) continue;
+      slots.push({ id: `b${t}${k}`, name: BOT_NAMES[t][k], team: t, bot: true, loadout: botLo[k] });
+    }
+    this.setRoster(slots);
+  }
+
+  // ---------------- multiplayer ----------------
+  joinRoom(room, name) {
+    this.leaveRoom();
+    this.profile.name = name; this.profile.save();
+    this.mode = 'mp';
+    this.net = new Net(room, name, this.profile.loadout(), (m) => this.onNet(m), () => {
+      if (this.mode === 'mp') { this.hud.netError('Verbindung zum Server verloren.'); this.leaveRoom(); }
+    });
+  }
+
+  leaveRoom() {
+    if (this.net) { const n = this.net; this.net = null; n.close(); }
+    this.mode = 'solo';
+    this.slots = null;
+    if (this.state === 'play') this.state = 'menu';
+    this.setupSolo();
+  }
+
+  hostBuildRoster() {
+    const prev = this.slots || [];
+    const count = [0, 0];
+    const humans = [];
+    for (const p of this.net.peers) {
+      const old = prev.find((s) => s.id === 'p' + p.id);
+      humans.push({ p, team: old ? old.team : -1 });
+      if (old) count[old.team]++;
+    }
+    for (const h of humans) if (h.team < 0) { h.team = count[0] <= count[1] ? 0 : 1; count[h.team]++; }
+    const slots = humans.map(({ p, team }) => ({ id: 'p' + p.id, name: p.name, team, owner: p.id, loadout: p.loadout || {} }));
+    const botLo = [{ weapon: 'rifle' }, { weapon: 'smg' }, { weapon: 'dmr' }];
+    for (let t = 0; t < 2; t++) for (let k = 0; count[t] < 3; k++) {
+      slots.push({ id: `b${t}${k}`, name: BOT_NAMES[t][k], team: t, bot: true, owner: this.net.id, loadout: botLo[k % 3] });
+      count[t]++;
+    }
+    this.slots = slots;
+    this.setRoster(slots);
+    this.net.send({ t: 'roster', slots, state: this.state === 'play' ? 'play' : 'lobby' });
+    if (this.state === 'play') this.sendGameState();
+  }
+
+  hostStartMatch() {
+    if (!this.net?.isHost) return;
+    this.net.send({ t: 'start' });
+    this.beginPlay(true);
+  }
+
+  onNet(m) {
+    const n = this.net;
+    if (!n) return;
+    switch (m.t) {
+      case 'peers':
+        if (n.isHost) this.hostBuildRoster();
+        this.hud.lobby();
+        break;
+      case 'roster':
+        if (n.isHost) break;
+        this.slots = m.slots;
+        this.setRoster(m.slots);
+        this.hud.lobby();
+        if (m.state === 'play' && this.state !== 'play') this.beginPlay(true);
+        break;
+      case 'start': this.beginPlay(true); break;
+      case 's':
+        for (const a of m.f) { const f = this.byId.get(a[0]); if (f && !this.isLocal(f)) this.applyState(f, a); }
+        break;
+      case 'shot': { const f = this.byId.get(m.id); if (f) this.combat.visualShot(f, m.p, m.v); break; }
+      case 'nade': { const f = this.byId.get(m.id); if (f) this.combat.spawnGrenade(f, new THREE.Vector3(...m.p), new THREE.Vector3(...m.v)); break; }
+      case 'hit': {
+        const f = this.byId.get(m.target), from = this.byId.get(m.id);
+        if (f && this.isLocal(f)) this.damage(f, m.dmg, from, m.head, this.time);
+        break;
+      }
+      case 'death': {
+        const f = this.byId.get(m.id);
+        if (f && f.alive) this.registerDeath(f, this.byId.get(m.killer), m.head, false);
+        break;
+      }
+      case 'gs':
+        if (n.isHost) break;
+        this.score = m.score; this.timeLeft = m.tl;
+        this.zone.owner = m.zo; this.zone.progress = m.zp; this.zoneContested = m.zc; this.zoneCapturing = m.zk;
+        break;
+      case 'end': if (this.state === 'play') this.endMatch(m.won); break;
+      case 'full': this.hud.netError('Der Raum ist voll (maximal 6 Spieler).'); this.leaveRoom(); break;
+    }
+  }
+
+  sendStates() {
+    const list = [];
+    for (const f of this.fighters) {
+      if (!this.isLocal(f)) continue;
+      const flags = (f.alive ? 1 : 0) | (f.crouch ? 2 : 0) | (f.airborne ? 4 : 0) | (f.sprinting ? 8 : 0) | (f.moving > 0.1 ? 16 : 0);
+      list.push([f.id, +f.pos.x.toFixed(2), +f.pos.y.toFixed(2), +f.pos.z.toFixed(2), +f.facing.toFixed(3), +f.aimPitch.toFixed(3), flags, Math.round(f.hp)]);
+    }
+    if (list.length) this.net.send({ t: 's', f: list });
+  }
+
+  sendGameState() {
+    const z = this.zone;
+    this.net.send({ t: 'gs', score: this.score, tl: +this.timeLeft.toFixed(1), zo: z.owner, zp: +z.progress.toFixed(2), zc: !!this.zoneContested, zk: this.zoneCapturing ?? -1 });
+  }
+
+  applyState(f, a) {
+    const p = new THREE.Vector3(a[1], a[2], a[3]);
+    const now = this.time;
+    if (f.netPos && f.netAt) {
+      const dtn = Math.max(0.02, now - f.netAt);
+      f.vel.set((p.x - f.netPos.x) / dtn, 0, (p.z - f.netPos.z) / dtn);
+    }
+    f.netPos = p; f.netAt = now; f.netFacing = a[4]; f.aimPitch = a[5];
+    const alive = !!(a[6] & 1);
+    if (alive && (!f.alive || f.awaitingState)) {
+      f.alive = true; f.awaitingState = false; f.pos.copy(p); f.deathT = 0;
+      f.mesh.rotation.set(0, 0, 0);
+    }
+    f.crouch = !!(a[6] & 2); f.airborne = !!(a[6] & 4); f.sprinting = !!(a[6] & 8); f.moving = a[6] & 16 ? 1 : 0;
+    f.hp = a[7];
+    if (f.pos.distanceTo(p) > 6) f.pos.copy(p);
+  }
+
+  updateRemote(f, dt) {
+    if (!f.alive) { f.deathT += dt; return; }
+    if (f.netPos) {
+      const k = 1 - Math.pow(0.0005, dt);
+      f.pos.lerp(f.netPos, k);
+      f.facing += angleDiff(f.facing, f.netFacing) * k;
+    }
+    f.crouchAmt += ((f.crouch ? 1 : 0) - f.crouchAmt) * Math.min(1, dt * 10);
+    f.walkPhase += Math.hypot(f.vel.x, f.vel.z) * dt * 2.6;
+  }
+
   spawnPoint(team) {
     const s = team === 0 ? 1 : -1;
     return { x: (Math.random() - 0.5) * 8, z: s * (55 + (Math.random() - 0.5) * 4) };
@@ -161,8 +346,14 @@ class Game {
   }
 
   start() {
+    if (this.mode === 'mp') { this.hostStartMatch(); return; }
+    this.setupSolo();
+    this.beginPlay(true);
+  }
+
+  beginPlay(fresh) {
+    if (fresh) this.resetMatch();
     this.state = 'play';
-    this.resetMatch();
     this.hud.showScreen(null);
   }
 
@@ -209,6 +400,14 @@ class Game {
   damage(f, amount, from, head, time) {
     if (!f.alive || this.state !== 'play') return;
     if (from && from.team === f.team && from !== f) return;
+    if (!this.isLocal(f)) {
+      // someone else simulates this fighter: report the hit to its owner
+      if (from && this.isLocal(from)) {
+        this.net.send({ t: 'hit', target: f.id, id: from.id, dmg: amount, head });
+        if (from.isPlayer) this.hud.hitMarker(head, f.hp - amount <= 0);
+      }
+      return;
+    }
     f.hp -= amount;
     f.lastDamageAt = time;
     if (f.isPlayer) {
@@ -219,19 +418,26 @@ class Game {
     if (from && from.isPlayer && f !== from) this.hud.hitMarker(head, f.hp <= 0);
     // an attacked bot turns towards the shooter
     if (!f.isPlayer && from && from !== f) { f.revealHint = from; }
-    if (f.hp <= 0) {
-      f.hp = 0; f.alive = false; f.deaths++; f.deathT = 0;
-      f.respawnTimer = MATCH.respawn;
-      if (from && from !== f) { from.kills++; this.score[from.team] += MATCH.killPoints; }
-      this.hud.killFeed(from, f, head);
-      if (f.isPlayer) { this.input.releaseAll(); this.killer = from; }
-    }
+    if (f.hp <= 0) this.registerDeath(f, from, head, true);
   }
 
-  onShot(f) {
+  registerDeath(f, from, head, broadcast) {
+    f.hp = 0; f.alive = false; f.deaths++; f.deathT = 0;
+    f.respawnTimer = MATCH.respawn;
+    if (from && from !== f) { from.kills++; if (this.isAuthority()) this.score[from.team] += MATCH.killPoints; }
+    this.hud.killFeed(from, f, head);
+    if (f.isPlayer) { this.input.releaseAll(); this.killer = from; }
+    if (broadcast && this.net) this.net.send({ t: 'death', id: f.id, killer: from?.id, head });
+  }
+
+  onShot(f, bullet) {
+    if (this.net && this.isLocal(f) && bullet) {
+      const r = (v) => [+v.x.toFixed(2), +v.y.toFixed(2), +v.z.toFixed(2)];
+      this.net.send({ t: 'shot', id: f.id, p: r(bullet.pos), v: r(bullet.vel) });
+    }
     if (f.isPlayer) {
       this.viewModel.shoot();
-      const kick = 0.009 + Math.random() * 0.004;
+      const kick = (0.009 + Math.random() * 0.004) * f.weapon.kick;
       this.player.aimPitch = Math.min(1.35, this.player.aimPitch + kick * (this.player.ads ? 0.6 : 1));
       this.camRecoil += kick * 0.7; // part of the kick recovers automatically
       this.player.facing += (Math.random() - 0.5) * 0.006;
@@ -262,8 +468,13 @@ class Game {
       this.zoneTick += dt;
       while (this.zoneTick >= 1) { this.zoneTick -= 1; this.score[z.owner] += 1; }
     }
-    const col = z.owner === 0 ? 0x4f8fff : z.owner === 1 ? 0xff5f3f : 0xffffff;
-    this.zoneMeshes.ring.material.color.setHex(contested ? 0xffd040 : col);
+    this.updateZoneVisual();
+  }
+
+  updateZoneVisual() {
+    const z = this.zone, mine = this.player.team;
+    const col = z.owner === mine ? 0x4f8fff : z.owner >= 0 ? 0xff5f3f : 0xffffff;
+    this.zoneMeshes.ring.material.color.setHex(this.zoneContested ? 0xffd040 : col);
     this.zoneMeshes.flag.material.color.setHex(col);
   }
 
@@ -310,7 +521,7 @@ class Game {
       const dir = this.viewDir(p);
       const aim = new THREE.Vector3(p.pos.x, p.eyeY, p.pos.z).addScaledVector(dir, 60);
       // compensate the drop compensation in Combat.fire: aim exactly where the crosshair points
-      aim.y -= 0.5 * 9.81 * (60 / WEAPON.bulletSpeed) ** 2;
+      aim.y -= 0.5 * 9.81 * (60 / p.weapon.bulletSpeed) ** 2;
       this.combat.fire(p, aim, time);
     }
 
@@ -359,7 +570,7 @@ class Game {
       cam.rotation.y += (Math.random() - 0.5) * this.shake * 0.08;
       this.shake = Math.max(0, this.shake - dt * 1.5);
     }
-    const targetFov = (p.ads ? MATCH.adsFov : MATCH.fov) * (p.sprinting ? 1.06 : 1);
+    const targetFov = (p.ads ? p.weapon.adsFov : MATCH.fov) * (p.sprinting ? 1.06 : 1);
     cam.fov += (targetFov - cam.fov) * Math.min(1, dt * 12);
     cam.updateProjectionMatrix();
 
@@ -437,11 +648,16 @@ class Game {
 
     if (this.state === 'play') {
       this.timeLeft -= dt;
+      if (this.net) {
+        this.netT -= dt; if (this.netT <= 0) { this.netT = 0.05; this.sendStates(); }
+        if (this.net.isHost) { this.gsT -= dt; if (this.gsT <= 0) { this.gsT = 0.25; this.sendGameState(); } }
+      }
       this.visTimer -= dt;
       if (this.visTimer <= 0) { this.visTimer = 0.1; this.updateVisibility(time); }
       this.updatePlayer(dt, time);
       for (const b of this.bots) b.update(dt, time);
       for (const f of this.fighters) {
+        if (!this.isLocal(f)) { this.updateRemote(f, dt); continue; }
         f.update(dt, time, this.terrain);
         if (!f.alive) {
           f.respawnTimer -= dt;
@@ -453,9 +669,13 @@ class Game {
           }
         }
       }
-      this.updateZone(dt, time);
+      if (this.isAuthority()) this.updateZone(dt, time); else this.updateZoneVisual();
       this.combat.update(dt, time, this.fighters);
-      if (this.score[0] >= MATCH.winScore || this.score[1] >= MATCH.winScore || this.timeLeft <= 0) this.endMatch();
+      if (this.isAuthority() && (this.score[0] >= MATCH.winScore || this.score[1] >= MATCH.winScore || this.timeLeft <= 0)) {
+        const won = this.score[0] > this.score[1] ? 0 : this.score[1] > this.score[0] ? 1 : -1;
+        this.net?.send({ t: 'end', won });
+        this.endMatch(won);
+      }
       this.updateCamera(dt);
       this.viewModel.update(dt, this.player, this.camera.aspect, 58);
     } else {
@@ -466,19 +686,23 @@ class Game {
     for (const f of this.fighters) {
       f.syncMesh();
       if (f.isPlayer) f.mesh.visible = false;
-      else if (!f.alive) f.mesh.visible = f.respawnTimer > MATCH.respawn - 3;
+      else if (f.awaitingState) f.mesh.visible = false;
+      else if (!f.alive) f.mesh.visible = f.deathT < 3;
       else f.mesh.visible = true;
     }
     this.hud.update(dt, time);
   }
 
-  endMatch() {
+  endMatch(won) {
     this.state = 'over';
     this.combat.hidePreview();
     this.input.releaseAll();
     document.exitPointerLock?.();
-    const won = this.score[0] > this.score[1] ? 0 : this.score[1] > this.score[0] ? 1 : -1;
-    this.hud.gameOver(won);
+    const team = this.player.team;
+    const result = won === -1 ? 'draw' : won === team ? 'win' : 'loss';
+    const mul = this.mode === 'mp' ? 1.2 : (DIFFICULTY[this.profile.difficulty] || DIFFICULTY.normal).tokenMul;
+    const tokens = this.profile.reward(result, this.player.kills, mul);
+    this.hud.gameOver(result, tokens);
   }
 }
 

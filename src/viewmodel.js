@@ -18,6 +18,7 @@ export class ViewModel {
     const sleeve = new THREE.MeshStandardMaterial({ color: 0x343a40, roughness: 0.95, envMapIntensity: 0.4 });
     const glass = new THREE.MeshStandardMaterial({ color: 0x88aacc, roughness: 0.05, metalness: 0.3, transparent: true, opacity: 0.25 });
 
+    this.mats = { metal, polymer, tan };
     const gun = new THREE.Group();
     const add = (geo, mat, x, y, z, parent = gun) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); parent.add(m); return m; };
     // the gun points along -z
@@ -82,6 +83,14 @@ export class ViewModel {
     this.adsPos = new THREE.Vector3(0, -this.sightY, -0.34);
     this.kick = 0; this.flashT = 0; this.adsAmt = 0; this.swayX = 0; this.swayY = 0; this.bob = 0;
     this.reloadAnim = 0;
+  }
+
+  // weapon shape and camo from the loadout
+  setLoadout(weaponId, camo) {
+    const [a, b, c] = camo.colors;
+    this.mats.metal.color.setHex(a); this.mats.polymer.color.setHex(b); this.mats.tan.color.setHex(c);
+    this.gun.scale.set(1, 1, weaponId === 'smg' ? 0.78 : weaponId === 'dmr' ? 1.18 : 1);
+    this.mag.scale.y = weaponId === 'dmr' ? 0.6 : weaponId === 'smg' ? 1.25 : 1;
   }
 
   shoot() { this.kick = Math.min(1, this.kick + 0.6); this.flashT = 0.045; this.flash.rotation.z = Math.random() * Math.PI; }
