@@ -1,5 +1,6 @@
 // A fighter: model, movement over terrain (walk, sprint, crouch, jump), health and weapon state.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PLAY_LIMIT, MAX_GRADE, WATER_LEVEL } from './terrain.js';
 
 export const TEAM_COLORS = [0x3d7bff, 0xff5a3c];
@@ -118,6 +119,7 @@ export class Fighter {
       mk.visible = this.team === 0;
       this.marker = mk; g.add(mk);
     }
+    bakeModel(g);
     this.mesh = g;
   }
 
@@ -268,5 +270,32 @@ export class Fighter {
     if (this.airborne) { this.legs[0].knee.rotation.z -= 0.6; this.legs[1].knee.rotation.z -= 0.4; }
     this.torso.rotation.z = (this.sprinting ? -0.15 : 0) - c * 0.15;
     this.gun.rotation.z = this.aimPitch;
+  }
+}
+
+// Merge the many small parts of each animated pivot into one vertex-coloured mesh.
+// Cuts a soldier from ~30 draw calls (x2 with shadows) to 8.
+const sharedMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0.1 });
+function bakeModel(root) {
+  const groups = [];
+  root.traverse((o) => { if (o.isGroup || o === root) groups.push(o); });
+  for (const grp of groups) {
+    const parts = grp.children.filter((c) => c.isMesh && c.material.isMeshStandardMaterial);
+    if (parts.length === 0) continue;
+    const geos = parts.map((m) => {
+      m.updateMatrix();
+      let geo = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+      geo.applyMatrix4(m.matrix);
+      for (const k of Object.keys(geo.attributes)) if (!['position', 'normal'].includes(k)) geo.deleteAttribute(k);
+      const c = m.material.color, n = geo.attributes.position.count;
+      const col = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) col.set([c.r, c.g, c.b], i * 3);
+      geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      return geo;
+    });
+    for (const m of parts) grp.remove(m);
+    const merged = new THREE.Mesh(mergeGeometries(geos), sharedMat);
+    merged.castShadow = true;
+    grp.add(merged);
   }
 }

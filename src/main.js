@@ -17,12 +17,13 @@ class Game {
   constructor() {
     const r = this.renderer = new THREE.WebGLRenderer({ antialias: QUALITY.antialias, powerPreference: 'high-performance' });
     r.setPixelRatio(QUALITY.pixelRatio);
-    r.shadowMap.enabled = true;
-    r.shadowMap.type = THREE.PCFSoftShadowMap;
+    r.shadowMap.enabled = QUALITY.shadows;
+    r.shadowMap.type = THREE.PCFShadowMap;
     r.outputColorSpace = THREE.SRGBColorSpace;
     r.toneMapping = THREE.ACESFilmicToneMapping;
     r.toneMappingExposure = 0.72;
     r.autoClear = false;
+    r.info.autoReset = false;
     document.getElementById('app').appendChild(r.domElement);
 
     this.scene = new THREE.Scene();
@@ -38,7 +39,7 @@ class Game {
     const sun = new THREE.DirectionalLight(0xffe2b8, 2.6);
     sun.castShadow = true;
     sun.shadow.mapSize.set(QUALITY.shadowSize, QUALITY.shadowSize);
-    const sc = sun.shadow.camera; sc.left = -40; sc.right = 40; sc.top = 40; sc.bottom = -40; sc.near = 1; sc.far = 220;
+    const sc = sun.shadow.camera; sc.left = -32; sc.right = 32; sc.top = 32; sc.bottom = -32; sc.near = 1; sc.far = 220;
     sun.shadow.bias = -0.0004;
     sun.shadow.normalBias = 0.05;
     this.sun = sun;
@@ -88,9 +89,20 @@ class Game {
     this.time = 0;
     this.menuAngle = 0;
 
+    // performance: adaptive resolution + optional FPS display (?debug)
+    this.pixelRatio = QUALITY.pixelRatio;
+    this.frameTimes = [];
+    this.adaptT = 0;
+    this.debug = new URLSearchParams(location.search).has('debug');
+    if (this.debug) { this.fpsEl = document.createElement('div'); this.fpsEl.id = 'fps'; document.body.appendChild(this.fpsEl); }
+    this.combat.prewarm();
+
     addEventListener('resize', () => this.resize());
     this.resize();
     this.resetMatch();
+    // compile all shaders before the first frame so nothing stalls mid-game
+    this.renderer.compile(this.scene, this.camera);
+    this.renderer.compile(this.viewModel.scene, this.viewModel.camera);
     this.renderer.setAnimationLoop(() => this.frame());
   }
 
@@ -369,9 +381,40 @@ class Game {
     cam.lookAt(0, 6, 0);
   }
 
+  // Lower or raise the render resolution to hold ~60 fps.
+  adaptResolution(dt) {
+    this.frameTimes.push(dt);
+    if (this.frameTimes.length > 90) this.frameTimes.shift();
+    this.adaptT += dt;
+    if (this.adaptT < 1.5 || this.frameTimes.length < 60) return;
+    this.adaptT = 0;
+    const sorted = [...this.frameTimes].sort((a, b) => a - b);
+    const typical = sorted[Math.floor(sorted.length * 0.5)];
+    let pr = this.pixelRatio;
+    if (typical > 1 / 50) pr = Math.max(0.6, pr - 0.15);
+    else if (typical < 1 / 58 && pr < QUALITY.maxPixelRatio) pr = Math.min(QUALITY.maxPixelRatio, pr + 0.1);
+    if (Math.abs(pr - this.pixelRatio) > 0.01) {
+      this.pixelRatio = pr;
+      this.renderer.setPixelRatio(pr);
+      this.renderer.setSize(innerWidth, innerHeight);
+      this.frameTimes.length = 0;
+    }
+  }
+
   frame() {
-    this.step(Math.min(0.05, this.clock.getDelta()));
+    const raw = this.clock.getDelta();
+    if (this.state === 'play') this.adaptResolution(raw);
+    if (this.debug) {
+      this.fpsAcc = (this.fpsAcc || 0) + raw; this.fpsN = (this.fpsN || 0) + 1;
+      if (this.fpsAcc > 0.5) {
+        const info = this.renderer.info.render;
+        this.fpsEl.textContent = `${Math.round(this.fpsN / this.fpsAcc)} fps · ${this.pixelRatio.toFixed(2)}x · ${(info.triangles / 1000).toFixed(0)}k tris · ${info.calls} calls`;
+        this.fpsAcc = 0; this.fpsN = 0;
+      }
+    }
+    this.step(Math.min(0.05, raw));
     const r = this.renderer;
+    r.info.reset();
     r.clear();
     r.render(this.scene, this.camera);
     if (this.state === 'play' && this.player.alive) {
@@ -388,7 +431,7 @@ class Game {
   step(dt) {
     this.time += dt;
     const time = this.time;
-    if (this.grass) this.grass.userData.uniforms.uTime.value = time;
+    if (this.grass) { this.grass.userData.uniforms.uTime.value = time; this.grass.userData.cull(this.camera.position, QUALITY.grassRange); }
     this.waterTex.offset.set(time * 0.012, time * 0.007);
     this.waveFlag(time);
 

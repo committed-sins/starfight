@@ -127,12 +127,25 @@ export class Combat {
   }
   hidePreview() { this.preview.visible = false; this.previewMarker.visible = false; }
 
+  // Effects are pooled: materials are created once and never disposed, so no shader
+  // has to be recompiled in the middle of a fight (that caused hitches).
   spawnFx(pos, mat, size, life, grow = 1, vel = null) {
-    const m = new THREE.Mesh(this.puffGeo, mat.clone());
+    this.fxPool ||= new Map();
+    let pool = this.fxPool.get(mat);
+    if (!pool) { pool = []; this.fxPool.set(mat, pool); }
+    let m = pool.pop();
+    if (!m) { m = new THREE.Mesh(this.puffGeo, mat.clone()); m.userData.pool = pool; this.scene.add(m); }
+    m.visible = true;
     m.position.copy(pos);
     m.scale.setScalar(size / 0.18);
-    this.scene.add(m);
-    this.fx.push({ m, life, max: life, grow, vel });
+    this.fx.push({ m, life, max: life, grow, vel: vel ? vel.clone() : null });
+  }
+
+  // create every pooled effect once up front (shader warm-up)
+  prewarm() {
+    for (const mat of [this.puffMat, this.bloodMat, this.flashMat, this.boomMat, this.smokeMat]) {
+      for (let i = 0; i < 6; i++) this.spawnFx(new THREE.Vector3(0, -50, 0), mat, 0.1, 0.01);
+    }
   }
 
   update(dt, time, fighters) {
@@ -212,7 +225,7 @@ export class Combat {
       f.m.material.opacity = Math.max(0, 1 - k) * (f.m.material.userData.baseOpacity ?? 0.85);
       f.m.scale.multiplyScalar(1 + (f.grow - 1) * dt / f.max);
       if (f.vel) f.m.position.addScaledVector(f.vel, dt);
-      if (f.life <= 0) { this.scene.remove(f.m); f.m.material.dispose(); this.fx.splice(i, 1); }
+      if (f.life <= 0) { f.m.visible = false; f.m.userData.pool.push(f.m); this.fx.splice(i, 1); }
     }
   }
 

@@ -10,10 +10,15 @@ export const QUALITY = (() => {
   const level = q ? Number(q) : mobile ? 1 : 2;
   return {
     level,
-    pixelRatio: Math.min(devicePixelRatio, level >= 2 ? 2 : 1.5),
-    grass: level >= 2 ? 70000 : level === 1 ? 32000 : 0,
-    shadowSize: level >= 2 ? 4096 : 2048,
-    antialias: level >= 1,
+    mobile,
+    // starting resolution; the game lowers/raises it automatically to hold the frame rate
+    pixelRatio: Math.min(devicePixelRatio, level >= 2 ? 1.5 : level === 1 ? 1.25 : 1),
+    maxPixelRatio: Math.min(devicePixelRatio, level >= 2 ? 2 : 1.5),
+    grass: level >= 2 ? 45000 : level === 1 ? 20000 : 0,
+    grassRange: level >= 2 ? 55 : 38,
+    shadowSize: level >= 2 ? 2048 : 1024,
+    shadows: level >= 1,
+    antialias: level >= 2,
   };
 })();
 
@@ -212,11 +217,11 @@ export function makeGrass(terrain, count, isGrassAt) {
   // one clump = 5 curved blades
   const pos = [], col = [], idx = [];
   const r = mulberry32(5);
-  for (let b = 0; b < 5; b++) {
+  for (let b = 0; b < 4; b++) {
     const a = r() * Math.PI, ox = (r() - 0.5) * 0.25, oz = (r() - 0.5) * 0.25;
     const h = 0.2 + r() * 0.25, w = 0.025 + r() * 0.015, lean = (r() - 0.5) * 0.2;
     const base = pos.length / 3;
-    const segs = 3;
+    const segs = 2;
     for (let s = 0; s <= segs; s++) {
       const t = s / segs, ww = w * (1 - t * 0.9);
       const cx = ox + Math.cos(a + 1.57) * lean * t * t, cz = oz + Math.sin(a + 1.57) * lean * t * t;
@@ -250,7 +255,9 @@ export function makeGrass(terrain, count, isGrassAt) {
       'float faceDirection = 1.0;\nvec3 normal = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);\nvec3 nonPerturbedNormal = normal;');
   };
 
-  const mesh = new THREE.InstancedMesh(geo, mat, count);
+  // Split into chunks so off-screen and far-away grass is skipped entirely.
+  const CH = 16, N = Math.ceil(128 / CH);
+  const buckets = Array.from({ length: N * N }, () => []);
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
   const c = new THREE.Color();
   let placed = 0, tries = 0;
@@ -262,17 +269,35 @@ export function makeGrass(terrain, count, isGrassAt) {
     q.setFromAxisAngle(up, r() * Math.PI * 2);
     const sc = 0.6 + r() * 0.6;
     s.set(sc, sc * (0.8 + r() * 0.6), sc);
-    m.compose(p, q, s);
-    mesh.setMatrixAt(placed, m);
     c.setRGB(0.32 + r() * 0.12, 0.45 + r() * 0.15, 0.17 + r() * 0.06);
-    mesh.setColorAt(placed, c);
+    const bi = Math.min(N - 1, Math.floor((z + 64) / CH)) * N + Math.min(N - 1, Math.floor((x + 64) / CH));
+    buckets[bi].push([m.compose(p, q, s).clone(), c.clone()]);
     placed++;
   }
-  mesh.count = placed;
-  mesh.receiveShadow = true;
-  mesh.frustumCulled = false;
-  mesh.userData.uniforms = uniforms;
-  return mesh;
+  const group = new THREE.Group();
+  group.userData.uniforms = uniforms;
+  group.userData.chunks = [];
+  buckets.forEach((list, bi) => {
+    if (!list.length) return;
+    const im = new THREE.InstancedMesh(geo, mat, list.length);
+    list.forEach(([mm, cc], i) => { im.setMatrixAt(i, mm); im.setColorAt(i, cc); });
+    im.computeBoundingSphere();
+    im.boundingSphere.radius += 1;
+    im.frustumCulled = true;
+    im.receiveShadow = false;
+    im.userData.center = new THREE.Vector3(-64 + ((bi % N) + 0.5) * CH, 0, -64 + (Math.floor(bi / N) + 0.5) * CH);
+    group.add(im);
+    group.userData.chunks.push(im);
+  });
+  // hide chunks beyond the given range (call every frame with the camera position)
+  group.userData.cull = (camPos, range) => {
+    const lim = (range + CH * 0.71) ** 2;
+    for (const ch of group.userData.chunks) {
+      const dx = ch.userData.center.x - camPos.x, dz = ch.userData.center.z - camPos.z;
+      ch.visible = dx * dx + dz * dz < lim;
+    }
+  };
+  return group;
 }
 
 // ---------- water ----------

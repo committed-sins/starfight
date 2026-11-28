@@ -152,7 +152,8 @@ export class Hud {
       const rel = Number(d.dataset.angle) - p.facing; // 0 = straight ahead
       d.style.transform = `rotate(${rel * 180 / Math.PI - 90}deg)`;
     }
-    this.drawMinimap();
+    this.mapT = (this.mapT || 0) - dt;
+    if (this.mapT <= 0) { this.mapT = 1 / 15; this.drawMinimap(); }
   }
 
   highGround() {
