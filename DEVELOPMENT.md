@@ -1,9 +1,10 @@
 # Starfight
 
-Taktischer 3D-Arena-Shooter für den Browser, in erster Linie fürs Handy.
+Taktischer Ego-Shooter (First Person) für den Browser, in erster Linie fürs Handy. Reines Three.js/WebGL, keine Engine.
 3 gegen 3 auf einer Karte mit echten Höhenunterschieden: Hügel, Flusstäler, Grate und Klippen.
 
-> Erster Entwurf (Prototyp). Grafik besteht bewusst aus einfachen Formen, der Fokus liegt auf Spielgefühl und Gelände.
+> Prototyp. Alle Texturen, der Himmel, Gras und Modelle werden beim Laden prozedural erzeugt, es gibt keine Asset-Dateien.
+> Grafikstufe per URL: `?q=0` (schnell, ohne Gras), `?q=1` (Handy-Standard), `?q=2` (Desktop-Standard).
 
 ## Starten
 
@@ -18,32 +19,39 @@ Jeder andere statische Webserver funktioniert ebenso (die Seite muss über `http
 
 ## Spielprinzip
 
-- **Modus „Gipfelsturm“**: Ein Team, das den Gipfel in der Kartenmitte allein besetzt, nimmt ihn ein und bekommt dann 1 Punkt pro Sekunde. Jeder Abschuss bringt 5 Punkte. Wer zuerst 120 Punkte hat oder nach 4 Minuten führt, gewinnt.
+- **Modus „Gipfelsturm“**: Ein Team, das den Gipfel in der Kartenmitte allein besetzt, nimmt ihn ein und bekommt dann 1 Punkt pro Sekunde. Jeder Abschuss bringt 5 Punkte. Wer zuerst 150 Punkte hat oder nach 5 Minuten führt, gewinnt.
 - **Gelände zählt**:
   - Bergauf läufst du langsamer, bergab etwas schneller, im Wasser nur halb so schnell. Zu steile Hänge (über 45°) sind nicht begehbar.
-  - Sichtlinie (Fog of War): Gegner sind nur sichtbar, wenn jemand aus deinem Team sie wirklich sehen kann. Hügelkuppen, Senken, Felsen, Mauern und Bäume verdecken.
+  - Sichtlinie: Auf der Minimap erscheinen Gegner nur, wenn jemand aus deinem Team sie wirklich sieht (Blickfeld und freie Sicht). Auch die Bots sehen nur nach vorne.
+  - Springen, Ducken und Sprinten: Geduckt bist du kleiner, schwerer zu entdecken und schießt genauer. Im Sprung streut die Waffe stark.
   - Höhenvorteil: Wer höher steht, sieht weiter und macht mehr Schaden (+15 % ab 2 m Höhenunterschied).
-- **Ballistik**: Geschosse fliegen mit endlicher Geschwindigkeit und fallen durch die Schwerkraft. Streuung steigt beim Laufen und durch Rückstoß. Kopftreffer machen mehr Schaden, auf Distanz nimmt der Schaden ab. Wer schießt, verrät kurz seine Position.
+- **Ballistik**: Geschosse fliegen mit endlicher Geschwindigkeit und fallen durch die Schwerkraft. Streuung steigt beim Laufen und durch Rückstoß. Kopftreffer machen doppelten Schaden, auf Distanz nimmt der Schaden ab. Wer schießt, verrät kurz seine Position.
 - **Granaten** fliegen im Bogen, prallen vom Gelände ab und schaden nur mit Sichtlinie zur Explosion: Deckung schützt.
-- **Leben** regeneriert sich, wenn du 4,5 Sekunden keinen Schaden nimmst. Magazin 24 Schuss, Nachladen 2,1 s.
+- **Leben** regeneriert sich, wenn du 4,5 Sekunden keinen Schaden nimmst. Magazin 30 Schuss, Nachladen 2,2 s.
 
 ## Steuerung
 
 | Handy | Desktop | Aktion |
 | --- | --- | --- |
-| Linker Daumen (überall links) | WASD / Pfeiltasten | Bewegen |
-| Rechter Daumen ziehen | Maus + Linksklick | Zielen und feuern |
-| Rechts kurz tippen | | Feuerstoß auf das nächste sichtbare Ziel |
-| Granate-Knopf halten und ziehen | Rechtsklick oder G halten | Granate zielen, loslassen wirft |
-| Laden-Knopf | R | Nachladen |
+| Linker Daumen (linke Bildschirmseite) | WASD / Pfeiltasten | Laufen |
+| Linken Stick ganz nach vorne | Shift | Sprinten (dabei kein Schießen) |
+| Rechts wischen | Maus (wird beim Start gefangen, Esc gibt frei) | Umsehen |
+| Feuer halten (rechts groß oder links klein), dabei wischen | Linksklick | Schießen |
+| Visier (umschalten) | Rechtsklick halten | Über die Visierung zielen |
+| Sprung | Leertaste | Springen |
+| Ducken (umschalten) | C oder Strg | Ducken |
+| Granate halten, loslassen | G halten, loslassen | Granate mit Flugbahnvorschau werfen |
+| Laden | R | Nachladen |
 
-Die Ziellinie zeigt, wohin deine Schüsse gehen und wo Gelände sie blockiert.
+Die Empfindlichkeit fürs Umsehen lässt sich im Startbildschirm einstellen.
 
 ## Aufbau
 
 | Datei | Inhalt |
 | --- | --- |
-| `src/main.js` | Spiel-Loop, Regeln (Zone, Punkte, Respawn), Sichtbarkeit, Kamera |
+| `src/main.js` | Spiel-Loop, Regeln (Zone, Punkte, Respawn), Sichtbarkeit, Ego-Kamera |
+| `src/gfx.js` | Prozedurale Texturen, Himmel und Umgebungslicht, Gelände-Shader, Gras, Wasser |
+| `src/viewmodel.js` | Waffe in der Hand (eigener Render-Durchgang), Mündungsfeuer, Animationen |
 | `src/terrain.js` | Höhenkarte, Hindernisse, Sichtlinien- und Kollisionsabfragen |
 | `src/nav.js` | Navigationsgitter mit steigungsabhängigem A* für die Bots |
 | `src/fighter.js` | Kämpfer: Modell, Bewegung im Gelände, Waffe, Leben |
@@ -57,6 +65,6 @@ Zum Testen der Logik ohne Rendering: in der Browser-Konsole `game.simulate(30)` 
 ## Nächste Schritte (Ideen)
 
 - Mehrere Klassen (Scharfschütze, MG, Sanitäter) und Ducken/Hinlegen
-- Echte Modelle und Animationen, Geräusche
+- Geräusche, echte Modelle und Animationen (glTF)
 - Online-Mehrspieler (WebSocket-Server mit autoritativer Simulation)
 - Mehr Karten, zerstörbare Deckung, Tag/Nacht

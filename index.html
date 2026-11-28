@@ -11,7 +11,7 @@
 <title>Starfight</title>
 <link rel="stylesheet" href="src/style.css">
 <script type="importmap">
-  { "imports": { "three": "./vendor/three.module.min.js" } }
+  { "imports": { "three": "./vendor/three.module.min.js", "three/addons/": "./vendor/addons/" } }
 </script>
 </head>
 <body>
@@ -22,42 +22,51 @@
 <div id="hud">
   <div id="topbar">
     <div class="team blue"><span id="scoreBlue">0</span></div>
-    <div id="center"><div id="timer">4:00</div><div id="zoneStatus">Gipfel: neutral</div></div>
+    <div id="center"><div id="timer">5:00</div><div id="zoneStatus">Gipfel: neutral</div></div>
     <div class="team red"><span id="scoreRed">0</span></div>
   </div>
-  <canvas id="minimap" width="128" height="128"></canvas>
+  <canvas id="minimap" width="150" height="150"></canvas>
   <div id="killfeed"></div>
+  <div id="crosshair"><i></i><i></i><i></i><i></i></div>
+  <div id="hitmarker"></div>
+  <div id="dmgDirs"></div>
   <div id="status">
     <div id="hpBar"><div id="hpFill"></div><span id="hpText">100</span></div>
-    <div id="ammo">24 / 24</div>
+    <div id="stance"></div>
   </div>
+  <div id="ammoBox"><span id="ammo">30</span><small>/ <span id="ammoMax">30</span></small></div>
   <div id="elevation"></div>
   <div id="respawn"></div>
-  <div id="hitmarker"></div>
   <div id="vignette"></div>
+  <div id="lockHint">Klicken, um weiterzuspielen</div>
 
   <div id="stickMove" class="stick"><div class="knob"></div></div>
-  <div id="stickAim" class="stick aim"><div class="knob"></div></div>
-  <div id="stickGrenade" class="stick grenade"><div class="knob"></div></div>
 
+  <div id="btnFire" class="btn big"><span>Feuer</span></div>
+  <div id="btnFire2" class="btn small"><span>Feuer</span></div>
+  <div id="btnAds" class="btn"><span>Visier</span></div>
+  <div id="btnJump" class="btn"><span>Sprung</span></div>
+  <div id="btnCrouch" class="btn"><span>Ducken</span></div>
   <div id="btnGrenade" class="btn"><div id="grenadeCd"></div><span>Granate</span></div>
-  <div id="btnReload" class="btn"><span>Laden</span></div>
+  <div id="btnReload" class="btn small"><span>Laden</span></div>
 
-  <div id="desktopHelp">WASD bewegen · Maus zielen · Linksklick feuern · Rechtsklick/G halten = Granate · R nachladen</div>
+  <div id="desktopHelp">WASD laufen · Maus umsehen · Linksklick feuern · Rechtsklick Visier · Leertaste springen · C ducken · Shift sprinten · G halten = Granate · R nachladen</div>
 </div>
 
 <div id="start" class="screen show">
   <h1>STAR<span>FIGHT</span></h1>
-  <p class="tag">Taktische Arena · 3 gegen 3 · Kampf um den Gipfel</p>
+  <p class="tag">Taktischer Ego-Shooter · 3 gegen 3 · Kampf um den Gipfel</p>
   <ul>
-    <li><b>Linker Daumen</b>: bewegen. Bergauf bist du langsamer, im Wasser noch mehr.</li>
-    <li><b>Rechter Daumen</b>: ziehen = zielen und feuern, kurz tippen = Feuerstoß aufs nächste Ziel.</li>
-    <li><b>Granate</b>: Knopf halten und ziehen, die Flugbahn wird angezeigt. Loslassen wirft.</li>
-    <li>Gegner siehst du nur mit Sichtlinie. Hügel und Deckung verstecken dich.</li>
-    <li>Von oben schießt du weiter und härter. Halte den Gipfel für Punkte. 120 Punkte gewinnen.</li>
+    <li><b>Linker Daumen</b>: laufen. Ganz nach vorne schieben = sprinten. Bergauf bist du langsamer, im Wasser noch mehr.</li>
+    <li><b>Rechter Daumen</b>: wischen zum Umsehen. <b>Feuer</b> halten schießt, du kannst dabei weiter wischen.</li>
+    <li><b>Visier</b> zum genauen Zielen, <b>Ducken</b> macht dich kleiner und ruhiger, <b>Sprung</b> über Deckung.</li>
+    <li><b>Granate</b> halten zeigt die Flugbahn, loslassen wirft.</li>
+    <li>Geschosse fallen mit der Entfernung. Kopftreffer zählen doppelt. Von oben siehst du weiter.</li>
+    <li>Haltet den Gipfel für Punkte. 150 Punkte oder die Führung nach 5 Minuten gewinnen.</li>
   </ul>
+  <label class="sens">Empfindlichkeit <input id="sens" type="range" min="0.3" max="2.5" step="0.1"></label>
   <button id="btnStart">Spiel starten</button>
-  <p class="hint">Am besten im Querformat spielen.</p>
+  <p class="hint">Am besten im Querformat spielen. Am PC: Maus wird beim Start gefangen, Esc gibt sie frei.</p>
 </div>
 
 <div id="gameover" class="screen">

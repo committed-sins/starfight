@@ -84,41 +84,45 @@ export class Terrain {
 
   isWater(x, z) { return this.heightAt(x, z) < WATER_LEVEL - 0.15; }
 
-  buildMesh() {
+  // weights for grass, dirt, sand, rock at a point (0..1 each)
+  splatAt(x, z) {
+    const h = this.heightAt(x, z), slope = this.slopeAt(x, z);
+    const v = this.noise.fbm(x * 0.08, z * 0.08, 3);
+    const rock = smoothstep(0.5, 0.85, slope);
+    const sand = (1 - rock) * smoothstep(WATER_LEVEL + 1.0, WATER_LEVEL + 0.2, h);
+    const dirtBase = THREE.MathUtils.clamp(smoothstep(0.05, 0.35, v) * 0.8 + smoothstep(0.3, 0.5, slope) * 0.6, 0, 1);
+    const nearBase = smoothstep(10, 5, Math.hypot(x, Math.abs(z) - 55));
+    const dirt = (1 - rock) * (1 - sand) * Math.max(dirtBase, nearBase);
+    const grass = Math.max(0, 1 - rock - sand - dirt);
+    return [grass, dirt, sand, rock];
+  }
+
+  buildMesh(material) {
     const geo = new THREE.PlaneGeometry(HALF * 2, HALF * 2, RES - 1, RES - 1);
     geo.rotateX(-Math.PI / 2);
     const pos = geo.attributes.position;
     const colors = new Float32Array(pos.count * 3);
-    const c = new THREE.Color();
-    const grass = new THREE.Color(0x5b7a3a), dry = new THREE.Color(0x8a8a4e), rock = new THREE.Color(0x7a746c);
-    const dark = new THREE.Color(0x4a4640), sand = new THREE.Color(0xb5a273), mud = new THREE.Color(0x5e5240);
+    const splat = new Float32Array(pos.count * 4);
     for (let k = 0; k < pos.count; k++) {
       const x = pos.getX(k), z = pos.getZ(k);
-      const h = this.heightAt(x, z);
-      pos.setY(k, h);
-      const slope = this.slopeAt(x, z);
-      const v = this.noise.noise(x * 0.3, z * 0.3);
-      c.copy(grass).lerp(dry, THREE.MathUtils.clamp((h - 3) / 7 + v * 0.3, 0, 1));
-      if (h < WATER_LEVEL + 0.8) c.lerp(sand, smoothstep(WATER_LEVEL + 0.8, WATER_LEVEL + 0.1, h));
-      if (h < WATER_LEVEL - 0.3) c.copy(mud);
-      c.lerp(rock, smoothstep(0.55, 0.95, slope));
-      if (slope > 1.1) c.lerp(dark, 0.25);
-      c.multiplyScalar(0.9 + v * 0.2);
-      colors.set([c.r, c.g, c.b], k * 3);
+      pos.setY(k, this.heightAt(x, z));
+      splat.set(this.splatAt(x, z), k * 4);
+      const v = this.noise.noise(x * 0.21, z * 0.21) * 0.12;
+      const wet = smoothstep(WATER_LEVEL + 0.4, WATER_LEVEL - 0.3, this.heightAt(x, z)) * 0.35; // damp ground near water
+      colors.set([1 + v - wet, 1 + v - wet, 1 + v * 0.5 - wet], k * 3);
     }
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    geo.setAttribute('splat', new THREE.BufferAttribute(splat, 4));
     geo.computeVertexNormals();
-    const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
-    const mesh = new THREE.Mesh(geo, mat);
+    const mesh = new THREE.Mesh(geo, material);
     mesh.receiveShadow = true;
     return mesh;
   }
 
-  buildWater() {
+  buildWater(material) {
     const geo = new THREE.PlaneGeometry(HALF * 2, HALF * 2, 1, 1);
     geo.rotateX(-Math.PI / 2);
-    const mat = new THREE.MeshPhongMaterial({ color: 0x2f6f8f, transparent: true, opacity: 0.72, shininess: 90, specular: 0x99bbcc });
-    const mesh = new THREE.Mesh(geo, mat);
+    const mesh = new THREE.Mesh(geo, material);
     mesh.position.y = WATER_LEVEL;
     mesh.receiveShadow = true;
     return mesh;
@@ -164,18 +168,10 @@ export class Terrain {
   }
 
   // Place obstacles deterministically and mirror them for fairness.
-  populate(scene) {
+  // All props are instanced so the whole map costs only a handful of draw calls.
+  populate(scene, tex) {
     const rnd = mulberry32(this.seed * 31 + 5);
-    const group = new THREE.Group();
-    const rockMat = new THREE.MeshLambertMaterial({ color: 0x8b857c, flatShading: true });
-    const crateMat = new THREE.MeshLambertMaterial({ color: 0x7d6a48 });
-    const wallMat = new THREE.MeshLambertMaterial({ color: 0x9b978f });
-    const trunkMat = new THREE.MeshLambertMaterial({ color: 0x5a4330 });
-    const leafMat = new THREE.MeshLambertMaterial({ color: 0x2f5a2a, flatShading: true });
-    const rockGeo = new THREE.DodecahedronGeometry(1, 0);
-    const crateGeo = new THREE.BoxGeometry(1.6, 1.5, 1.6);
-    const trunkGeo = new THREE.CylinderGeometry(0.22, 0.3, 2.2, 6);
-    const leafGeo = new THREE.ConeGeometry(1.7, 4.2, 7);
+    const items = { rock: [], crate: [], wall: [], tree: [] };
 
     const blocked = (x, z) => {
       if (Math.max(Math.abs(x), Math.abs(z)) > PLAY_LIMIT - 2) return true;
@@ -189,41 +185,13 @@ export class Terrain {
       for (const s of [1, -1]) {
         const px = x * s, pz = z * s;
         const y = this.heightAt(px, pz);
-        if (kind === 'rock') {
-          const m = new THREE.Mesh(rockGeo, rockMat);
-          m.scale.set(scale * 1.2, scale * 1.1, scale);
-          m.rotation.set(rot, rot * 2, rot * 0.5);
-          m.position.set(px, y + scale * 0.45, pz);
-          m.castShadow = m.receiveShadow = true;
-          group.add(m);
-          this.addCollider(px, pz, scale * 1.05, scale * 1.4);
-        } else if (kind === 'crate') {
-          const m = new THREE.Mesh(crateGeo, crateMat);
-          m.position.set(px, y + 0.7, pz);
-          m.rotation.y = rot;
-          m.castShadow = m.receiveShadow = true;
-          group.add(m);
-          this.addCollider(px, pz, 0.95, 1.45);
-        } else if (kind === 'wall') {
-          const len = 4.5;
-          const m = new THREE.Mesh(new THREE.BoxGeometry(len, 2.1, 0.55), wallMat);
-          const a = rot + (s < 0 ? Math.PI : 0);
-          m.position.set(px, y + 0.9, pz);
-          m.rotation.y = -a;
-          m.castShadow = m.receiveShadow = true;
-          group.add(m);
-          for (let t = -len / 2 + 0.3; t <= len / 2 - 0.3; t += 0.55) {
-            this.addCollider(px + Math.cos(a) * t, pz + Math.sin(a) * t, 0.38, 2.0);
-          }
-        } else if (kind === 'tree') {
-          const t = new THREE.Mesh(trunkGeo, trunkMat);
-          t.position.set(px, y + 1.1, pz);
-          const l = new THREE.Mesh(leafGeo, leafMat);
-          l.position.set(px, y + 4.0, pz);
-          l.scale.setScalar(scale);
-          t.castShadow = l.castShadow = true;
-          group.add(t, l);
-          this.addCollider(px, pz, 0.4, 7);
+        const a = rot + (s < 0 ? Math.PI : 0);
+        items[kind].push({ x: px, y, z: pz, a, scale, v: Math.floor(rnd() * 3) });
+        if (kind === 'rock') this.addCollider(px, pz, scale * 1.05, scale * 1.4);
+        else if (kind === 'crate') this.addCollider(px, pz, 0.95, 1.45);
+        else if (kind === 'tree') this.addCollider(px, pz, 0.4, 9);
+        else if (kind === 'wall') {
+          for (let t = -2.25 + 0.3; t <= 2.25 - 0.3; t += 0.55) this.addCollider(px + Math.cos(a) * t, pz + Math.sin(a) * t, 0.38, 2.0);
         }
       }
     };
@@ -239,7 +207,7 @@ export class Terrain {
     place(0, 40, 'rock', 1.2, 1.3);
 
     let tries = 0, placed = 0;
-    while (placed < 70 && tries++ < 4000) {
+    while (placed < 80 && tries++ < 4000) {
       const x = (rnd() * 2 - 1) * (PLAY_LIMIT - 3);
       const z = rnd() * (PLAY_LIMIT - 3);
       if (blocked(x, z)) continue;
@@ -247,12 +215,77 @@ export class Terrain {
       if (h < WATER_LEVEL + 0.3) continue;
       let kind;
       if (slope > 0.45) kind = 'rock';
-      else if (h > 2 && h < 7 && rnd() < 0.55) kind = 'tree';
+      else if (h > 1.5 && h < 8 && rnd() < 0.55) kind = 'tree';
       else kind = rnd() < 0.5 ? 'rock' : (rnd() < 0.6 ? 'crate' : 'wall');
       place(x, z, kind, rnd() * Math.PI, 0.7 + rnd() * 0.9);
       placed++;
     }
-    scene.add(group);
+    // decorative boulders on the boundary cliffs (no colliders needed)
+    for (let k = 0; k < 40; k++) {
+      const t = rnd() * 4, u = (rnd() * 2 - 1) * 62, d = 63 + rnd() * 4;
+      const [x, z] = t < 1 ? [u, d] : t < 2 ? [u, -d] : t < 3 ? [d, u] : [-d, u];
+      const sc = 1.5 + rnd() * 2.5;
+      items.rock.push({ x, y: this.heightAt(x, z) - sc * 0.5, z, a: rnd() * 6, scale: sc, v: k % 3 });
+    }
+
+    this.buildProps(scene, items, tex);
+  }
+
+  buildProps(scene, items, tex) {
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), s = new THREE.Vector3(), p = new THREE.Vector3();
+    const inst = (geo, mat, list, fn, shadow = true) => {
+      if (!list.length) return;
+      const im = new THREE.InstancedMesh(geo, mat, list.length);
+      list.forEach((it, i) => { fn(it); m.compose(p, q.setFromEuler(e), s); im.setMatrixAt(i, m); });
+      im.castShadow = shadow; im.receiveShadow = true;
+      scene.add(im);
+    };
+
+    // rocks: three noise-displaced variants
+    const rockMat = new THREE.MeshStandardMaterial({ map: tex.rock, roughness: 0.92, flatShading: true });
+    for (let v = 0; v < 3; v++) {
+      const g = new THREE.IcosahedronGeometry(1, 2);
+      const pa = g.attributes.position, tmp = new THREE.Vector3();
+      for (let i = 0; i < pa.count; i++) {
+        tmp.fromBufferAttribute(pa, i);
+        const n = this.noise.fbm(tmp.x * 1.3 + v * 7, tmp.z * 1.3 + tmp.y * 0.7 + v * 3, 3);
+        tmp.multiplyScalar(0.8 + n * 0.45);
+        tmp.y *= 0.75;
+        pa.setXYZ(i, tmp.x, tmp.y, tmp.z);
+      }
+      g.computeVertexNormals();
+      inst(g, rockMat, items.rock.filter((r) => r.v === v), (r) => {
+        p.set(r.x, r.y + r.scale * 0.15, r.z); e.set(r.a * 0.3, r.a, r.a * 0.2); s.set(r.scale * 1.2, r.scale * 1.25, r.scale);
+      });
+    }
+
+    // crates
+    const crateGeo = new THREE.BoxGeometry(1.6, 1.5, 1.6);
+    const crateMat = new THREE.MeshStandardMaterial({ map: tex.wood, roughness: 0.8 });
+    inst(crateGeo, crateMat, items.crate, (c) => { p.set(c.x, c.y + 0.7, c.z); e.set(0, c.a, 0); s.set(1, 1, 1); });
+
+    // concrete barriers
+    const wallGeo = new THREE.BoxGeometry(4.5, 2.1, 0.55);
+    const wallMat = new THREE.MeshStandardMaterial({ map: tex.concrete, roughness: 0.9 });
+    inst(wallGeo, wallMat, items.wall, (w) => { p.set(w.x, w.y + 0.9, w.z); e.set(0, -w.a, 0); s.set(1, 1, 1); });
+
+    // pines: trunk + 4 foliage tiers
+    const trunkGeo = new THREE.CylinderGeometry(0.16, 0.32, 3.2, 7); trunkGeo.translate(0, 1.6, 0);
+    const trunkMat = new THREE.MeshStandardMaterial({ map: tex.bark, roughness: 1 });
+    inst(trunkGeo, trunkMat, items.tree, (t) => { p.set(t.x, t.y, t.z); e.set(0, t.a, 0); s.setScalar(t.scale); });
+    const leafMat = new THREE.MeshStandardMaterial({ color: 0x2c4a26, roughness: 0.9, flatShading: true });
+    for (let k = 0; k < 4; k++) {
+      const r = 2.0 - k * 0.42, h = 2.2 - k * 0.25;
+      const g = new THREE.ConeGeometry(r, h, 9, 2);
+      const pa = g.attributes.position;
+      for (let i = 0; i < pa.count; i++) {
+        const y = pa.getY(i);
+        if (y < h / 2 - 0.01) { const j = 0.85 + Math.abs(Math.sin(i * 12.9898 + k) * 0.3); pa.setX(i, pa.getX(i) * j); pa.setZ(i, pa.getZ(i) * j); pa.setY(i, y - (y < -h / 2 + 0.01 ? Math.sin(i) * 0.15 : 0)); }
+      }
+      g.computeVertexNormals();
+      g.translate(0, 2.6 + k * 1.15, 0);
+      inst(g, leafMat, items.tree, (t) => { p.set(t.x, t.y, t.z); e.set(0, t.a + k, 0); s.setScalar(t.scale); });
+    }
   }
 }
 

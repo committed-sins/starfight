@@ -1,7 +1,7 @@
 // Bot brain: perception, tactical positioning (high ground, cover), aiming with
 // reaction time and error, reloading and grenades over cover.
 import * as THREE from 'three';
-import { WEAPON, CHEST } from './fighter.js';
+import { WEAPON } from './fighter.js';
 import { GRENADE } from './combat.js';
 import { angleDiff } from './util.js';
 import { PLAY_LIMIT } from './terrain.js';
@@ -50,7 +50,7 @@ export class BotBrain {
     // stuck detection
     if (this.path.length && f.pos.distanceTo(this.lastPos) < 0.6 * dt) this.stuckT += dt; else this.stuckT = Math.max(0, this.stuckT - dt);
     this.lastPos.copy(f.pos);
-    if (this.stuckT > 1.2) { this.stuckT = 0; this.setGoal(this.randomNear(f.pos.x, f.pos.z, 8)); this.repathIn = 1.5; }
+    if (this.stuckT > 1.2) { this.stuckT = 0; f.jump(); this.setGoal(this.randomNear(f.pos.x, f.pos.z, 8)); this.repathIn = 1.5; }
 
     // aiming and firing
     const vis = this.target && g.canSee(f.team, this.target);
@@ -66,9 +66,10 @@ export class BotBrain {
       const d = angleDiff(f.facing, want + this.aimErr);
       f.facing += Math.sign(d) * Math.min(Math.abs(d), turnRate * dt);
       this.reaction -= dt;
+      f.aimPitch = Math.atan2(t.pos.y + t.chestH - (f.pos.y + f.chestH), dist);
       const aligned = Math.abs(angleDiff(f.facing, want)) < 0.12;
       if (this.reaction <= 0 && aligned && dist < WEAPON.maxRange * 0.75 && f.canFire()) {
-        const aim = new THREE.Vector3(ax, t.pos.y + CHEST + (Math.random() < this.skill * 0.25 ? 0.4 : 0), az);
+        const aim = new THREE.Vector3(ax, t.pos.y + t.chestH + (Math.random() < this.skill * 0.2 ? t.bodyH - t.chestH - 0.15 : 0), az);
         g.combat.fire(f, aim, time);
       }
     } else if (f.vel.lengthSq() > 0.1) {
@@ -89,6 +90,11 @@ export class BotBrain {
     }
     if (best && best !== this.target) { this.reaction = 0.55 - this.skill * 0.35 + Math.random() * 0.2; this.aimErr = (Math.random() - 0.5) * 0.4; }
     this.target = best;
+    // got shot by someone we could not see: turn around and investigate
+    if (!best && f.revealHint) {
+      const h = f.revealHint; f.revealHint = null;
+      if (h.alive) { this.lastSeen = h.pos.clone(); this.lastSeenAt = time; f.facing = Math.atan2(h.pos.z - f.pos.z, h.pos.x - f.pos.x); }
+    } else f.revealHint = null;
     if (best) { this.lastSeen = best.pos.clone(); this.lastSeenAt = time; }
 
     // reload when safe-ish
@@ -109,7 +115,8 @@ export class BotBrain {
     else if (this.lastSeen && time - this.lastSeenAt < 5) this.mode = 'hunt';
     else this.mode = 'advance';
 
-    if (this.mode !== prevMode) this.repathIn = 0;
+    if (this.mode !== prevMode) { this.repathIn = 0; f.crouch = this.mode === 'fight' && bestD > 18 && Math.random() < 0.4; }
+    f.sprinting = this.mode === 'advance' && this.path.length > 6;
     if (this.repathIn > 0) return;
     this.repathIn = this.mode === 'fight' ? 1.6 : 2.5;
 
@@ -149,7 +156,7 @@ export class BotBrain {
       const h = t.heightAt(x, z);
       const d = Math.hypot(enemy.pos.x - x, enemy.pos.z - z);
       let s = (h - enemy.pos.y) * 0.8 - Math.abs(d - 18) * 0.15 - (t.isWater(x, z) ? 5 : 0);
-      if (t.lineOfSight(x, h + 1.6, z, enemy.pos.x, enemy.pos.y + CHEST, enemy.pos.z)) s += 3;
+      if (t.lineOfSight(x, h + 1.6, z, enemy.pos.x, enemy.pos.y + enemy.chestH, enemy.pos.z)) s += 3;
       if (s > bestS) { bestS = s; best = { x, z }; }
     }
     return best;

@@ -1,6 +1,6 @@
 // Ballistics: bullets with gravity, bouncing grenades, impacts and explosions.
 import * as THREE from 'three';
-import { WEAPON, CHEST, RADIUS } from './fighter.js';
+import { WEAPON, RADIUS } from './fighter.js';
 
 const G = 9.81;
 export const GRENADE = { fuse: 2.2, radius: 5.5, damage: 95, cooldown: 9, maxThrow: 20 };
@@ -11,18 +11,18 @@ export class Combat {
     this.bullets = [];
     this.grenades = [];
     this.fx = [];
-    this.tracerGeo = new THREE.BoxGeometry(1, 0.035, 0.035);
+    this.tracerGeo = new THREE.BoxGeometry(1, 0.022, 0.022);
     this.tracerGeo.translate(-0.5, 0, 0);
     this.tracerMats = [
-      new THREE.MeshBasicMaterial({ color: 0xbfe0ff, transparent: true, opacity: 0.9 }),
-      new THREE.MeshBasicMaterial({ color: 0xffd9a0, transparent: true, opacity: 0.9 }),
+      new THREE.MeshBasicMaterial({ color: 0xffe6b0, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }),
+      new THREE.MeshBasicMaterial({ color: 0xffc080, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }),
     ];
     this.puffGeo = new THREE.SphereGeometry(0.18, 6, 4);
-    this.puffMat = new THREE.MeshBasicMaterial({ color: 0xc8b89a, transparent: true, opacity: 0.8 });
+    this.puffMat = new THREE.MeshStandardMaterial({ color: 0xb8a88a, transparent: true, opacity: 0.8, roughness: 1, depthWrite: false });
     this.bloodMat = new THREE.MeshBasicMaterial({ color: 0x9a1a14, transparent: true, opacity: 0.85 });
-    this.flashMat = new THREE.MeshBasicMaterial({ color: 0xfff1b0, transparent: true, opacity: 1 });
-    this.boomMat = new THREE.MeshBasicMaterial({ color: 0xffa040, transparent: true, opacity: 0.9 });
-    this.smokeMat = new THREE.MeshLambertMaterial({ color: 0x555555, transparent: true, opacity: 0.6 });
+    this.flashMat = new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false });
+    this.boomMat = new THREE.MeshBasicMaterial({ color: 0xffa040, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
+    this.smokeMat = new THREE.MeshStandardMaterial({ color: 0x6a6660, transparent: true, opacity: 0.6, roughness: 1, depthWrite: false });
     this.grenadeGeo = new THREE.SphereGeometry(0.11, 8, 6);
     this.grenadeMat = new THREE.MeshLambertMaterial({ color: 0x3a4a2a });
 
@@ -44,9 +44,10 @@ export class Combat {
   // Fire a bullet from shooter toward a 3D aim point.
   fire(shooter, aim, time) {
     if (!shooter.canFire()) return false;
-    const muzzleY = shooter.pos.y + 1.32;
-    const start = new THREE.Vector3(
-      shooter.pos.x + Math.cos(shooter.facing) * 0.75, muzzleY, shooter.pos.z + Math.sin(shooter.facing) * 0.75);
+    // first-person shots leave from the eye; bots from their muzzle
+    const start = shooter.isPlayer
+      ? new THREE.Vector3(shooter.pos.x, shooter.eyeY, shooter.pos.z)
+      : new THREE.Vector3(shooter.pos.x + Math.cos(shooter.facing) * 0.85, shooter.pos.y + shooter.chestH + 0.1, shooter.pos.z + Math.sin(shooter.facing) * 0.85);
     const dir = new THREE.Vector3().subVectors(aim, start);
     const dist = dir.length();
     // compensate for bullet drop
@@ -55,10 +56,11 @@ export class Combat {
     dir.normalize();
     // spread
     const s = shooter.currentSpread();
-    const yaw = Math.atan2(dir.z, dir.x) + (Math.random() - 0.5) * 2 * s;
-    const pitch = Math.asin(THREE.MathUtils.clamp(dir.y, -1, 1)) + (Math.random() - 0.5) * s;
+    const ra = Math.random() * Math.PI * 2, rr = Math.sqrt(Math.random()) * s;
+    const yaw = Math.atan2(dir.z, dir.x) + Math.cos(ra) * rr;
+    const pitch = Math.asin(THREE.MathUtils.clamp(dir.y, -1, 1)) + Math.sin(ra) * rr;
     dir.set(Math.cos(yaw) * Math.cos(pitch), Math.sin(pitch), Math.sin(yaw) * Math.cos(pitch));
-    shooter.aimPitch = pitch;
+    if (!shooter.isPlayer) shooter.aimPitch = pitch;
 
     const mesh = new THREE.Mesh(this.tracerGeo, this.tracerMats[shooter.team]);
     this.scene.add(mesh);
@@ -68,14 +70,14 @@ export class Combat {
     shooter.recoil = Math.min(0.06, shooter.recoil + WEAPON.recoil);
     shooter.revealedUntil = time + 1.2;
     if (shooter.ammo === 0) shooter.startReload();
-    this.spawnFx(start.clone(), this.flashMat, 0.06, 0.25, 2.5);
+    if (!shooter.isPlayer) this.spawnFx(start.clone(), this.flashMat, 0.09, 0.06, 2.5);
     this.game.onShot?.(shooter);
     return true;
   }
 
-  throwGrenade(thrower, tx, tz) {
+  throwGrenade(thrower, tx, tz, v0 = null) {
     if (!thrower.alive || thrower.grenadeCooldown > 0) return false;
-    const v0 = this.throwVelocity(thrower, tx, tz);
+    v0 = v0 || this.throwVelocity(thrower, tx, tz);
     const mesh = new THREE.Mesh(this.grenadeGeo, this.grenadeMat);
     mesh.castShadow = true;
     this.scene.add(mesh);
@@ -99,8 +101,14 @@ export class Combat {
     return new THREE.Vector3(dx / n * vh, vy, dz / n * vh);
   }
 
-  showPreview(thrower, tx, tz) {
-    const v = this.throwVelocity(thrower, tx, tz);
+  // first-person throw: along the view direction, lobbed slightly upward
+  lookThrowVelocity(f) {
+    const pitch = Math.min(1.2, f.aimPitch + 0.3), sp = 15;
+    return new THREE.Vector3(Math.cos(f.facing) * Math.cos(pitch) * sp, Math.sin(pitch) * sp + 1.5, Math.sin(f.facing) * Math.cos(pitch) * sp);
+  }
+
+  showPreview(thrower, tx, tz, vel = null) {
+    const v = vel ? vel.clone() : this.throwVelocity(thrower, tx, tz);
     const p = new THREE.Vector3(thrower.pos.x, thrower.pos.y + 1.6, thrower.pos.z);
     const arr = this.preview.geometry.attributes.position.array;
     let n = 0;
@@ -144,8 +152,8 @@ export class Combat {
           if (!f.alive || f.team === b.owner.team) continue;
           const dx = b.pos.x - f.pos.x, dz = b.pos.z - f.pos.z;
           const ry = b.pos.y - f.pos.y;
-          if (dx * dx + dz * dz < RADIUS * RADIUS && ry > 0 && ry < 1.8) {
-            const head = ry > 1.47;
+          if (dx * dx + dz * dz < RADIUS * RADIUS && ry > 0 && ry < f.bodyH) {
+            const head = ry > f.bodyH - 0.3;
             let dmg = WEAPON.damage * (head ? WEAPON.headMultiplier : 1);
             dmg *= 1 - Math.min(0.4, b.travelled / WEAPON.maxRange * 0.5); // falloff
             if (b.owner.pos.y - f.pos.y > 2) dmg *= 1.15;                // high ground
@@ -218,10 +226,10 @@ export class Combat {
     }
     for (const f of fighters) {
       if (!f.alive) continue;
-      const d = Math.hypot(f.pos.x - p.x, f.pos.y + CHEST - p.y, f.pos.z - p.z);
+      const d = Math.hypot(f.pos.x - p.x, f.pos.y + f.chestH - p.y, f.pos.z - p.z);
       if (d > GRENADE.radius) continue;
       // cover protects: need LOS from blast to body
-      if (!this.t.lineOfSight(p.x, p.y + 0.3, p.z, f.pos.x, f.pos.y + CHEST, f.pos.z)) continue;
+      if (!this.t.lineOfSight(p.x, p.y + 0.3, p.z, f.pos.x, f.pos.y + f.chestH, f.pos.z)) continue;
       const dmg = GRENADE.damage * (1 - d / GRENADE.radius) ** 0.7;
       if (f.team === g.owner.team && f !== g.owner) continue; // no friendly fire except self
       this.game.damage(f, dmg, g.owner, false, time);
