@@ -9,6 +9,8 @@ Release veröffentlichen ─▶ GitHub Actions baut Image ─▶ ghcr.io/committ
 jaedenar: starfight-update.timer (alle 2 min) ─▶ update.sh: pull, bei neuem Image Container neu starten
 ```
 
+Für die Person oder KI, die jaedenar verwaltet: [HANDOFF.md](HANDOFF.md) beschreibt Aufbau, Installation, Prüfung und Betrieb ausführlich.
+
 ## Grenzen des Containers
 
 | Grenze | Wert |
