@@ -1,6 +1,5 @@
 # Add to the Caddyfile on jaedenar. Caddy handles HTTPS and WebSockets automatically.
-# Test address first; add the public one later (both can point to the same container).
-starfight.jaedenar.mcm.cx {
+sf.jaedenar.mcm.cx {
 	encode gzip
 	reverse_proxy 127.0.0.1:8090
 }
