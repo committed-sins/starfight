@@ -1,0 +1,62 @@
+// World presets: each one changes the terrain seed, light, sky, fog, ground textures, vegetation and water.
+export const WORLDS = {
+  green: {
+    id: 'green', name: 'Grünland', seed: 7,
+    sun: { elev: 24, az: 215, color: 0xffe2b8, intensity: 2.6 },
+    sky: { turbidity: 2.5, rayleigh: 2.2 },
+    fog: { color: 0xa9bccb, density: 0.0055 },
+    hemi: [0xbfd4ff, 0x5a4a32, 0.35],
+    exposure: 0.72,
+    water: 'water',
+    tree: 'pine', leaf: 0x2c4a26, snowyLeaves: false,
+    grass: 1, grassColor: [0.32, 0.45, 0.17], grassVar: [0.12, 0.15, 0.06],
+    ground: {
+      grass: { base: [58, 82, 34], n: [50, 55, 20], fine: [25, 30, 0], blades: true },
+      dirt: { base: [92, 74, 52], n: [70, 55, 38] },
+      sand: { base: [170, 150, 110], n: [50, 45, 35] },
+      rock: [1.05, 0.99, 0.9],
+    },
+    map: [[52, 66, 44], [140, 120, 80]], mapWater: [38, 84, 110],
+    step: 'grass', ambience: 'meadow', particles: null,
+  },
+  desert: {
+    id: 'desert', name: 'Wüste', seed: 12,
+    sun: { elev: 42, az: 200, color: 0xfff0d0, intensity: 3.0 },
+    sky: { turbidity: 6, rayleigh: 1.1 },
+    fog: { color: 0xd9c7a6, density: 0.0062 },
+    hemi: [0xe8dcc0, 0x8a6a40, 0.45],
+    exposure: 0.66,
+    water: 'none',                    // the river bed is dry
+    tree: 'cactus', leaf: 0x4a6a34, snowyLeaves: false,
+    grass: 0.12, grassColor: [0.55, 0.47, 0.26], grassVar: [0.12, 0.1, 0.06],
+    ground: {
+      grass: { base: [196, 160, 108], n: [40, 36, 30], fine: [14, 12, 8], ripples: true },
+      dirt: { base: [150, 104, 70], n: [60, 44, 30], cracks: true },
+      sand: { base: [178, 140, 98], n: [40, 34, 26] },
+      rock: [1.25, 0.95, 0.72],
+    },
+    map: [[150, 116, 74], [96, 70, 40]], mapWater: [120, 92, 60],
+    step: 'sand', ambience: 'desert', particles: 'dust',
+  },
+  winter: {
+    id: 'winter', name: 'Winter', seed: 3,
+    sun: { elev: 14, az: 225, color: 0xfff4ec, intensity: 2.1 },
+    sky: { turbidity: 9, rayleigh: 3.2 },
+    fog: { color: 0xc4ced8, density: 0.0085 },
+    hemi: [0xd8e6ff, 0x8a96a8, 0.55],
+    exposure: 0.62,
+    water: 'ice',                     // frozen river: walkable, slippery look
+    tree: 'pine', leaf: 0x2a4436, snowyLeaves: true,
+    grass: 0, grassColor: [0.4, 0.45, 0.35], grassVar: [0.1, 0.1, 0.1],
+    ground: {
+      grass: { base: [222, 228, 236], n: [26, 24, 18], fine: [10, 10, 10], sparkle: true },
+      dirt: { base: [176, 182, 194], n: [40, 40, 42], snowy: true },
+      sand: { base: [170, 186, 200], n: [30, 30, 30] },
+      rock: [0.86, 0.9, 0.98],
+    },
+    map: [[190, 196, 206], [235, 240, 246]], mapWater: [150, 190, 215],
+    step: 'snow', ambience: 'winter', particles: 'snow',
+  },
+};
+
+export const WORLD_IDS = Object.keys(WORLDS);

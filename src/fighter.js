@@ -1,7 +1,7 @@
 // A fighter: model, movement over terrain (walk, sprint, crouch, jump), health and weapon state.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { PLAY_LIMIT, MAX_GRADE, WATER_LEVEL } from './terrain.js';
+import { PLAY_LIMIT, MAX_GRADE } from './terrain.js';
 
 export const TEAM_COLORS = [0x3d7bff, 0xff5a3c];
 import { WEAPONS } from './loadout.js';
@@ -159,7 +159,7 @@ export class Fighter {
       if (!this.airborne) {
         if (grade > 0) speed /= 1 + grade * 1.8;          // uphill is slow
         else speed *= 1 + Math.min(0.5, -grade) * 0.3;     // downhill a bit faster
-        if (ground < WATER_LEVEL - 0.15) speed *= 0.5;     // wading
+        if (terrain.isWater(this.pos.x, this.pos.z)) speed *= 0.5; // wading
       }
       if (this.reloadTimer > 0) speed *= 0.85;
       if (this.airborne) {
@@ -216,7 +216,7 @@ export class Fighter {
     if (this.airborne) {
       this.vy -= GRAVITY * dt;
       this.pos.y += this.vy * dt;
-      if (this.pos.y <= ground) { this.pos.y = ground; this.airborne = false; this.vy = 0; this.landedAt = time; }
+      if (this.pos.y <= ground) { this.pos.y = ground; this.airborne = false; this.landSpeed = -this.vy; this.vy = 0; this.landedAt = time; }
     } else if (ground < this.pos.y - 0.4) {
       this.airborne = true; this.vy = 0; // walked off an edge
     } else {

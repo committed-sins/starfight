@@ -8,10 +8,13 @@ import { BotBrain } from './bot.js';
 import { Input } from './input.js';
 import { Hud } from './hud.js';
 import { ViewModel } from './viewmodel.js';
-import { QUALITY, makeTextures, setupSky, terrainMaterial, makeGrass, waterMaterial } from './gfx.js';
+import { QUALITY, makeTextures, setupSky, terrainMaterial, makeGrass, waterMaterial, makeParticles } from './gfx.js';
 import { angleDiff } from './util.js';
 import { Profile, DIFFICULTY, WEAPONS, CAMOS } from './loadout.js';
 import { Net } from './net.js';
+import { WORLDS } from './worlds.js';
+import { Destructibles } from './destructibles.js';
+import { GameAudio } from './audio.js';
 
 const BOT_NAMES = [['Falke', 'Kobra', 'Adler'], ['Viper', 'Wolf', 'Luchs']];
 
@@ -34,12 +37,7 @@ class Game {
     this.camera = new THREE.PerspectiveCamera(MATCH.fov, 1, 0.08, 1200);
     this.camera.rotation.order = 'YXZ';
 
-    // late-afternoon sun
-    const sunDir = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - 24), THREE.MathUtils.degToRad(215));
-    this.sunDir = sunDir;
-    const { env } = setupSky(this.scene, r, sunDir);
-    this.scene.fog = new THREE.FogExp2(0xa9bccb, 0.0055);
-    const hemi = new THREE.HemisphereLight(0xbfd4ff, 0x5a4a32, 0.35);
+    const hemi = this.hemi = new THREE.HemisphereLight(0xbfd4ff, 0x5a4a32, 0.35);
     const sun = new THREE.DirectionalLight(0xffe2b8, 2.6);
     sun.castShadow = true;
     sun.shadow.mapSize.set(QUALITY.shadowSize, QUALITY.shadowSize);
@@ -47,31 +45,23 @@ class Game {
     sun.shadow.bias = -0.0004;
     sun.shadow.normalBias = 0.05;
     this.sun = sun;
+    this.sunDir = new THREE.Vector3();
     this.scene.add(hemi, sun, sun.target);
+    this.scene.fog = new THREE.FogExp2(0xa9bccb, 0.0055);
 
-    this.tex = makeTextures();
-    this.terrain = new Terrain(7);
-    this.scene.add(this.terrain.buildMesh(terrainMaterial(this.tex)), this.terrain.buildWater(waterMaterial(this.tex)));
-    this.waterTex = this.tex.waterNormal;
-    this.terrain.populate(this.scene, this.tex);
-    this.nav = new NavGrid(this.terrain);
-    this.grass = makeGrass(this.terrain, QUALITY.grass, (x, z) => {
-      if (this.terrain.collidersNear(x, z).some((c) => (c.x - x) ** 2 + (c.z - z) ** 2 < (c.r + 0.2) ** 2)) return 0;
-      return this.terrain.splatAt(x, z)[0];
-    });
-    if (this.grass) this.scene.add(this.grass);
-
+    this.audio = new GameAudio();
+    this.profile = new Profile();
+    this.texCache = {};
     // Control zone on the hill top
     this.zone = { x: 0, z: 0, radius: 7, owner: -1, progress: 0 };
-    this.buildZoneMesh();
+    this.loadWorld(this.profile.world);
 
     this.combat = new Combat(this.scene, this.terrain, this);
     this.input = new Input(r.domElement);
-    this.viewModel = new ViewModel(env);
+    this.viewModel = new ViewModel(this.scene.environment);
     this.muzzleLight = new THREE.PointLight(0xffb060, 0, 8, 2);
     this.scene.add(this.muzzleLight);
 
-    this.profile = new Profile();
     this.fighters = [];
     this.bots = [];
     this.byId = new Map();
@@ -107,7 +97,61 @@ class Game {
     this.renderer.setAnimationLoop(() => this.frame());
   }
 
-  buildZoneMesh() {
+  // Build (or rebuild) everything that depends on the world: sky, light, terrain, props, boxes, grass, weather.
+  loadWorld(id) {
+    const W = WORLDS[id] || WORLDS.green;
+    if (this.world === W) return;
+    if (this.worldGroup) {
+      this.scene.remove(this.worldGroup);
+      this.worldGroup.traverse((o) => { o.geometry?.dispose(); if (o.material && !o.material.userData.keep) o.material.dispose(); });
+      this.scene.environment?.dispose();
+    }
+    this.world = W;
+    const g = this.worldGroup = new THREE.Group();
+    this.scene.add(g);
+
+    this.sunDir.setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - W.sun.elev), THREE.MathUtils.degToRad(W.sun.az));
+    const { env } = setupSky(g, this.renderer, this.sunDir, W.sky);
+    this.scene.environment = env;
+    if (this.viewModel) this.viewModel.scene.environment = env;
+    this.scene.fog.color.setHex(W.fog.color); this.scene.fog.density = W.fog.density;
+    this.hemi.color.setHex(W.hemi[0]); this.hemi.groundColor.setHex(W.hemi[1]); this.hemi.intensity = W.hemi[2];
+    this.sun.color.setHex(W.sun.color); this.sun.intensity = W.sun.intensity;
+    this.renderer.toneMappingExposure = W.exposure;
+
+    const tex = this.tex = this.texCache[W.id] ||= makeTextures(W);
+    this.terrain = new Terrain(W);
+    g.add(this.terrain.buildMesh(terrainMaterial(tex)));
+    const water = this.terrain.buildWater(waterMaterial(tex, W.water));
+    if (water) g.add(water);
+    this.waterTex = tex.waterNormal;
+    const spots = this.terrain.populate(g, tex);
+    this.nav = null;
+    this.boxes = new Destructibles(this, g, this.terrain, tex, spots);
+    this.nav = new NavGrid(this.terrain);
+    this.grass = makeGrass(this.terrain, Math.round(QUALITY.grass * W.grass), (x, z) => {
+      if (this.terrain.collidersNear(x, z).some((c) => (c.x - x) ** 2 + (c.z - z) ** 2 < (c.r + 0.2) ** 2)) return 0;
+      return this.terrain.splatAt(x, z)[0];
+    }, W.grassColor, W.grassVar);
+    if (this.grass) g.add(this.grass);
+    this.particles = makeParticles(W.particles);
+    if (this.particles) g.add(this.particles);
+    this.buildZoneMesh(g);
+
+    if (this.combat) {
+      this.combat.t = this.terrain;
+      for (const b of this.combat.bullets) this.scene.remove(b.mesh);
+      for (const n of this.combat.grenades) this.scene.remove(n.mesh);
+      this.combat.bullets.length = 0; this.combat.grenades.length = 0;
+    }
+    for (const f of this.fighters || []) { const p = this.spawnPoint(f.team); f.spawn(p.x, p.z, this.terrain); }
+    for (const b of this.bots || []) b.reset();
+    this.hud?.onWorldChange();
+    this.audio.setAmbience(W.ambience);
+    if (this.camera && this.viewModel) this.renderer.compile(this.scene, this.camera);
+  }
+
+  buildZoneMesh(parent) {
     const z = this.zone;
     const y = this.terrain.heightAt(z.x, z.z);
     // ring of posts and a flag mark the hill top
@@ -137,7 +181,7 @@ class Game {
     flag.castShadow = true;
     this.flagBase = flagGeo.attributes.position.array.slice();
     this.zoneMeshes = { ring, flag };
-    this.scene.add(posts, ring, pole, flag);
+    parent.add(posts, ring, pole, flag);
   }
 
   // ---------------- roster (who is in the match, who controls whom) ----------------
@@ -145,6 +189,8 @@ class Game {
   isAuthority() { return !this.net || this.net.isHost; }
 
   setRoster(slots) {
+    // a roster sent before the host knew about us: wait for the next one
+    if (!slots.some((s) => (this.net ? s.id === 'p' + this.net.id : s.id === 'me'))) return;
     const old = new Map(this.fighters.map((f) => [f.id, f]));
     const next = [];
     for (const s of slots) {
@@ -229,13 +275,15 @@ class Game {
     }
     this.slots = slots;
     this.setRoster(slots);
-    this.net.send({ t: 'roster', slots, state: this.state === 'play' ? 'play' : 'lobby' });
+    this.net.send({ t: 'roster', slots, world: this.profile.world, state: this.state === 'play' ? 'play' : 'lobby' });
+    this.lobbyWorld = this.profile.world;
     if (this.state === 'play') this.sendGameState();
   }
 
   hostStartMatch() {
     if (!this.net?.isHost) return;
-    this.net.send({ t: 'start' });
+    this.net.send({ t: 'start', world: this.profile.world });
+    this.loadWorld(this.profile.world);
     this.beginPlay(true);
   }
 
@@ -250,11 +298,14 @@ class Game {
       case 'roster':
         if (n.isHost) break;
         this.slots = m.slots;
+        this.lobbyWorld = m.world;
         this.setRoster(m.slots);
         this.hud.lobby();
-        if (m.state === 'play' && this.state !== 'play') this.beginPlay(true);
+        if (m.state === 'play' && this.state !== 'play') { this.loadWorld(m.world); this.beginPlay(true); }
         break;
-      case 'start': this.beginPlay(true); break;
+      case 'start': this.loadWorld(m.world); this.beginPlay(true); break;
+      case 'box': this.boxes.remoteHit(m.i, m.d, this.byId.get(m.id)); break;
+      case 'pick': this.boxes.remotePick(m.i); break;
       case 's':
         for (const a of m.f) { const f = this.byId.get(a[0]); if (f && !this.isLocal(f)) this.applyState(f, a); }
         break;
@@ -342,12 +393,14 @@ class Game {
     }
     this.player.aimPitch = -0.05;
     for (const b of this.bots) b.reset();
+    this.boxes.reset();
     this.hud.reset();
   }
 
   start() {
     if (this.mode === 'mp') { this.hostStartMatch(); return; }
     this.setupSolo();
+    this.loadWorld(this.profile.world);
     this.beginPlay(true);
   }
 
@@ -411,6 +464,7 @@ class Game {
     f.hp -= amount;
     f.lastDamageAt = time;
     if (f.isPlayer) {
+      this.audio.hurt(amount);
       const ang = from && from !== f ? Math.atan2(from.pos.z - f.pos.z, from.pos.x - f.pos.x) : null;
       this.hud.hurt(amount, ang);
       this.shake = Math.max(this.shake, 0.15);
@@ -435,6 +489,7 @@ class Game {
       const r = (v) => [+v.x.toFixed(2), +v.y.toFixed(2), +v.z.toFixed(2)];
       this.net.send({ t: 'shot', id: f.id, p: r(bullet.pos), v: r(bullet.vel) });
     }
+    this.audio.shot(f.weapon.id, f.isPlayer ? null : { x: f.pos.x, y: f.pos.y + 1.4, z: f.pos.z }, f.isPlayer);
     if (f.isPlayer) {
       this.viewModel.shoot();
       const kick = (0.009 + Math.random() * 0.004) * f.weapon.kick;
@@ -473,6 +528,10 @@ class Game {
 
   updateZoneVisual() {
     const z = this.zone, mine = this.player.team;
+    if (z.owner !== this.lastZoneOwner) {
+      if (this.state === 'play' && z.owner >= 0) this.audio.zone(z.owner === mine);
+      this.lastZoneOwner = z.owner;
+    }
     const col = z.owner === mine ? 0x4f8fff : z.owner >= 0 ? 0xff5f3f : 0xffffff;
     this.zoneMeshes.ring.material.color.setHex(this.zoneContested ? 0xffd040 : col);
     this.zoneMeshes.flag.material.color.setHex(col);
@@ -509,15 +568,15 @@ class Game {
     p.move({ x: cf * mv.y - sf * mv.x, z: sf * mv.y + cf * mv.x }, dt, this.terrain, this.fighters);
 
     for (const e of events) {
-      if (e.type === 'jump') p.jump();
+      if (e.type === 'jump') { const was = p.airborne; p.jump(); if (!was && p.airborne) this.audio.jump(); }
       if (e.type === 'crouch') p.crouch = !p.crouch;
       if (e.type === 'reload') p.startReload();
-      if (e.type === 'grenade') this.combat.throwGrenade(p, 0, 0, this.combat.lookThrowVelocity(p));
+      if (e.type === 'grenade' && this.combat.throwGrenade(p, 0, 0, this.combat.lookThrowVelocity(p))) this.audio.throw();
     }
     if (p.sprinting && p.crouch) p.crouch = false;
 
     if (inp.fireHeld) {
-      if (p.ammo === 0) p.startReload();
+      if (p.ammo === 0) { if (p.reloadTimer <= 0 && time - (this.dryT || 0) > 0.3) { this.dryT = time; this.audio.dryFire(); } p.startReload(); }
       const dir = this.viewDir(p);
       const aim = new THREE.Vector3(p.pos.x, p.eyeY, p.pos.z).addScaledVector(dir, 60);
       // compensate the drop compensation in Combat.fire: aim exactly where the crosshair points
@@ -645,6 +704,7 @@ class Game {
     if (this.grass) { this.grass.userData.uniforms.uTime.value = time; this.grass.userData.cull(this.camera.position, QUALITY.grassRange); }
     this.waterTex.offset.set(time * 0.012, time * 0.007);
     this.waveFlag(time);
+    if (this.particles) { const u = this.particles.userData.uniforms; u.uTime.value = time; u.uCam.value.copy(this.camera.position); }
 
     if (this.state === 'play') {
       this.timeLeft -= dt;
@@ -671,6 +731,8 @@ class Game {
       }
       if (this.isAuthority()) this.updateZone(dt, time); else this.updateZoneVisual();
       this.combat.update(dt, time, this.fighters);
+      this.boxes.update(dt, this.fighters);
+      this.updateSounds(dt);
       if (this.isAuthority() && (this.score[0] >= MATCH.winScore || this.score[1] >= MATCH.winScore || this.timeLeft <= 0)) {
         const won = this.score[0] > this.score[1] ? 0 : this.score[1] > this.score[0] ? 1 : -1;
         this.net?.send({ t: 'end', won });
@@ -680,8 +742,12 @@ class Game {
       this.viewModel.update(dt, this.player, this.camera.aspect, 58);
     } else {
       this.combat.update(dt, time, this.fighters);
+      this.boxes.update(dt, []);
       this.updateMenuCamera(dt);
     }
+    const cd = this.camera.getWorldDirection(this._camDir ||= new THREE.Vector3());
+    this.audio.setListener(this.camera.position, Math.atan2(cd.z, cd.x));
+    this.audio.update(dt);
 
     for (const f of this.fighters) {
       f.syncMesh();
@@ -693,6 +759,30 @@ class Game {
     this.hud.update(dt, time);
   }
 
+  // footsteps, landing and reload sounds derived from the fighters' movement
+  updateSounds() {
+    const t = this.terrain, surface = this.world.step;
+    for (const f of this.fighters) {
+      if (!f.alive) { f.stepPrev = null; continue; }
+      const prev = f.stepPrev || (f.stepPrev = f.pos.clone());
+      const d = Math.hypot(f.pos.x - prev.x, f.pos.z - prev.z);
+      prev.copy(f.pos);
+      if (d > 3) continue; // teleport / respawn
+      if (!f.airborne) f.stepAcc = (f.stepAcc || 0) + d;
+      const stride = f.sprinting ? 2.3 : f.crouch ? 1.3 : 1.8;
+      if (f.stepAcc > stride) {
+        f.stepAcc = 0;
+        const s = t.isWater(f.pos.x, f.pos.z) ? 'water' : this.world.water === 'ice' && f.pos.y < -2 ? 'ice' : surface;
+        this.audio.step(s, f.pos, { sprint: f.sprinting, crouch: f.crouch, own: f.isPlayer });
+      }
+      if (f.isPlayer) {
+        if (f.landedAt === this.time && f.landSpeed > 3) this.audio.land(f.landSpeed, surface);
+        if (f.reloadTimer > 0 && !(f.wasReloading)) this.audio.reload(f.weapon.reloadTime);
+        f.wasReloading = f.reloadTimer > 0;
+      }
+    }
+  }
+
   endMatch(won) {
     this.state = 'over';
     this.combat.hidePreview();
@@ -702,6 +792,7 @@ class Game {
     const result = won === -1 ? 'draw' : won === team ? 'win' : 'loss';
     const mul = this.mode === 'mp' ? 1.2 : (DIFFICULTY[this.profile.difficulty] || DIFFICULTY.normal).tokenMul;
     const tokens = this.profile.reward(result, this.player.kills, mul);
+    this.audio.matchEnd(result);
     this.hud.gameOver(result, tokens);
   }
 }

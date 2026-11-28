@@ -23,6 +23,9 @@ export class Combat {
     this.flashMat = new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false });
     this.boomMat = new THREE.MeshBasicMaterial({ color: 0xffa040, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
     this.smokeMat = new THREE.MeshStandardMaterial({ color: 0x6a6660, transparent: true, opacity: 0.6, roughness: 1, depthWrite: false });
+    this.dustMat = new THREE.MeshStandardMaterial({ color: 0x9a8a70, transparent: true, opacity: 0.7, roughness: 1, depthWrite: false });
+    this.sparkMat = new THREE.MeshBasicMaterial({ color: 0xffe0a0, transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false });
+    this.splinterMat = new THREE.MeshStandardMaterial({ color: 0x8a6a40, transparent: true, opacity: 0.9, roughness: 1, depthWrite: false });
     this.grenadeGeo = new THREE.SphereGeometry(0.11, 8, 6);
     this.grenadeMat = new THREE.MeshLambertMaterial({ color: 0x3a4a2a });
 
@@ -103,6 +106,7 @@ export class Combat {
     const pos = new THREE.Vector3(...p);
     this.bullets.push({ pos, vel: new THREE.Vector3(...v), owner: shooter, travelled: 0, mesh, w: shooter.weapon, visual: true });
     this.spawnFx(pos, this.flashMat, 0.09, 0.06, 2.5);
+    this.game.audio?.shot(shooter.weapon.id, pos, false);
     shooter.revealedUntil = this.game.time + 1.2;
   }
 
@@ -162,7 +166,7 @@ export class Combat {
 
   // create every pooled effect once up front (shader warm-up)
   prewarm() {
-    for (const mat of [this.puffMat, this.bloodMat, this.flashMat, this.boomMat, this.smokeMat]) {
+    for (const mat of [this.puffMat, this.bloodMat, this.flashMat, this.boomMat, this.smokeMat, this.dustMat, this.sparkMat, this.splinterMat]) {
       for (let i = 0; i < 6; i++) this.spawnFx(new THREE.Vector3(0, -50, 0), mat, 0.1, 0.01);
     }
   }
@@ -192,11 +196,23 @@ export class Combat {
             if (b.owner.pos.y - f.pos.y > 2) dmg *= 1.15;                // high ground
             if (!b.visual) this.game.damage(f, dmg, b.owner, head, time);
             this.spawnFx(b.pos.clone(), this.bloodMat, 0.12, 0.35, 2);
+            this.game.audio?.impact('flesh', b.pos);
             done = true; break;
           }
         }
         if (!done && this.t.solidAt(b.pos.x, b.pos.y, b.pos.z)) {
-          this.spawnFx(b.pos.clone(), this.puffMat, 0.14, 0.5, 2.5, new THREE.Vector3(0, 0.8, 0));
+          const col = this.t.colliderAt(b.pos.x, b.pos.y, b.pos.z);
+          const box = col?.box;
+          if (box) {
+            const metal = box.def.sound === 'metal';
+            this.spawnFx(b.pos.clone(), metal ? this.sparkMat : this.splinterMat, metal ? 0.07 : 0.1, metal ? 0.12 : 0.4, 2, new THREE.Vector3(0, metal ? 0 : 1.2, 0));
+            let dmg = W.damage * (1 - Math.min(0.4, b.travelled / W.maxRange * 0.5));
+            if (!b.visual) this.game.boxes.hit(col, dmg, b.owner, b.pos.clone());
+            else this.game.audio?.impact(box.def.sound, b.pos);
+          } else {
+            this.spawnFx(b.pos.clone(), this.puffMat, 0.14, 0.5, 2.5, new THREE.Vector3(0, 0.8, 0));
+            this.game.audio?.impact(col ? 'stone' : 'ground', b.pos);
+          }
           done = true;
         }
       }
@@ -222,7 +238,7 @@ export class Combat {
             this.t.heightAt(nx - e, nz) - this.t.heightAt(nx + e, nz), 2 * e,
             this.t.heightAt(nx, nz - e) - this.t.heightAt(nx, nz + e)).normalize();
           const vn = g.vel.dot(n);
-          if (vn < 0) g.vel.addScaledVector(n, -1.4 * vn);
+          if (vn < 0) { g.vel.addScaledVector(n, -1.4 * vn); if (vn < -2) this.game.audio?.bounce(g.pos, -vn); }
           g.vel.multiplyScalar(0.45);
           if (ny < this.t.heightAt(nx, nz)) g.pos.y = this.t.heightAt(g.pos.x, g.pos.z) + 0.11;
         } else {
@@ -231,7 +247,7 @@ export class Combat {
       }
       g.mesh.position.copy(g.pos);
       if (g.fuse <= 0) {
-        this.explode(g, fighters, time);
+        this.explode(g);
         this.scene.remove(g.mesh);
         this.grenades.splice(i, 1);
       }
@@ -249,23 +265,39 @@ export class Combat {
     }
   }
 
-  explode(g, fighters, time) {
+  explode(g) {
     const p = g.pos.clone();
     p.y = Math.max(p.y, this.t.heightAt(p.x, p.z) + 0.2);
-    this.spawnFx(p.clone(), this.boomMat, 1.2, 0.35, 4);
-    for (let k = 0; k < 7; k++) {
+    this.blast(p, GRENADE.radius, GRENADE.damage, g.owner, 'grenade');
+    // the thrower's device decides box damage and tells the others
+    if (this.game.isLocal(g.owner)) this.game.boxes?.damageArea(p, GRENADE.radius, GRENADE.damage * 1.3, g.owner, true);
+  }
+
+  // Explosion effect + damage to the fighters this device simulates.
+  // Grenades spare the thrower's team (except the thrower); barrels hurt everyone.
+  blast(p, radius, damage, owner, kind) {
+    const big = kind === 'barrel';
+    this.spawnFx(p.clone(), this.boomMat, big ? 1.8 : 1.2, big ? 0.45 : 0.35, 4);
+    for (let k = 0; k < (big ? 11 : 7); k++) {
       const q = p.clone().add(new THREE.Vector3((Math.random() - 0.5) * 2, Math.random() * 1.2, (Math.random() - 0.5) * 2));
-      this.spawnFx(q, this.smokeMat, 0.7, 1.6 + Math.random(), 3, new THREE.Vector3(0, 0.9, 0));
+      this.spawnFx(q, this.smokeMat, big ? 0.9 : 0.7, 1.6 + Math.random() * (big ? 2 : 1), 3, new THREE.Vector3(0, big ? 1.3 : 0.9, 0));
     }
-    for (const f of fighters) {
+    if (big) for (let k = 0; k < 8; k++) {
+      const v = new THREE.Vector3((Math.random() - 0.5) * 8, 3 + Math.random() * 5, (Math.random() - 0.5) * 8);
+      this.spawnFx(p.clone(), this.sparkMat, 0.08, 0.6, 1, v);
+    }
+    this.game.audio?.explosion(p, big);
+    const time = this.game.time;
+    for (const f of this.game.fighters) {
       if (!f.alive || !this.game.isLocal(f)) continue; // each device applies blast damage to its own fighters
       const d = Math.hypot(f.pos.x - p.x, f.pos.y + f.chestH - p.y, f.pos.z - p.z);
-      if (d > GRENADE.radius) continue;
+      if (d > radius) continue;
       // cover protects: need LOS from blast to body
       if (!this.t.lineOfSight(p.x, p.y + 0.3, p.z, f.pos.x, f.pos.y + f.chestH, f.pos.z)) continue;
-      const dmg = GRENADE.damage * (1 - d / GRENADE.radius) ** 0.7;
-      if (f.team === g.owner.team && f !== g.owner) continue; // no friendly fire except self
-      this.game.damage(f, dmg, g.owner, false, time);
+      const dmg = damage * (1 - d / radius) ** 0.7;
+      const friendly = owner && f.team === owner.team && f !== owner;
+      if (kind === 'grenade' && friendly) continue; // no friendly fire except self
+      this.game.damage(f, dmg, friendly || f === owner ? null : owner, false, time);
     }
     this.game.onExplosion?.(p);
   }

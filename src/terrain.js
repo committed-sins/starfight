@@ -1,6 +1,7 @@
 // Terrain: heightmap with hills, valleys, a river trench, ridges and boundary cliffs.
 // The map is point-symmetric around the origin so both teams get the same layout.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mulberry32, smoothstep, ValueNoise } from './util.js';
 
 export const HALF = 70;              // world spans -HALF..HALF on x and z
@@ -10,14 +11,18 @@ export const WATER_LEVEL = -2.2;
 export const MAX_GRADE = 1.0;        // rise/run; steeper ground cannot be climbed (45°)
 
 export class Terrain {
-  constructor(seed = 7) {
-    this.seed = seed;
-    this.noise = new ValueNoise(seed);
+  constructor(world) {
+    this.world = world;
+    this.seed = world.seed;
+    this.water = world.water;           // 'water' | 'ice' | 'none'
+    this.noise = new ValueNoise(this.seed);
     this.heights = new Float32Array(RES * RES);
     for (let i = 0; i < RES; i++) {
       for (let j = 0; j < RES; j++) {
         const x = j - HALF, z = i - HALF;
-        this.heights[i * RES + j] = this.shape(x, z);
+        let h = this.shape(x, z);
+        if (this.water === 'ice') h = Math.max(h, WATER_LEVEL - 0.04); // frozen river: flat walkable floor
+        this.heights[i * RES + j] = h;
       }
     }
     this.colliders = [];
@@ -82,7 +87,7 @@ export class Terrain {
     return Math.hypot(dx, dz);
   }
 
-  isWater(x, z) { return this.heightAt(x, z) < WATER_LEVEL - 0.15; }
+  isWater(x, z) { return this.water === 'water' && this.heightAt(x, z) < WATER_LEVEL - 0.15; }
 
   // weights for grass, dirt, sand, rock at a point (0..1 each)
   splatAt(x, z) {
@@ -120,17 +125,18 @@ export class Terrain {
   }
 
   buildWater(material) {
+    if (this.water === 'none') return null;
     const geo = new THREE.PlaneGeometry(HALF * 2, HALF * 2, 1, 1);
     geo.rotateX(-Math.PI / 2);
     const mesh = new THREE.Mesh(geo, material);
-    mesh.position.y = WATER_LEVEL;
+    mesh.position.y = WATER_LEVEL + (this.water === 'ice' ? 0.005 : 0);
     mesh.receiveShadow = true;
     return mesh;
   }
 
   // ---- Colliders (rocks, crates, walls, tree trunks) ----
-  addCollider(x, z, r, h) {
-    const col = { x, z, r, base: this.heightAt(x, z) - 0.3, top: this.heightAt(x, z) + h };
+  addCollider(x, z, r, h, box = null) {
+    const col = { x, z, r, base: this.heightAt(x, z) - 0.3, top: this.heightAt(x, z) + h, box };
     this.colliders.push(col);
     const minI = Math.floor((x - r) / 4), maxI = Math.floor((x + r) / 4);
     const minJ = Math.floor((z - r) / 4), maxJ = Math.floor((z + r) / 4);
@@ -140,6 +146,20 @@ export class Terrain {
       this.hash.get(key).push(col);
     }
     return col;
+  }
+
+  removeCollider(col) {
+    const drop = (arr) => { const i = arr.indexOf(col); if (i >= 0) arr.splice(i, 1); };
+    drop(this.colliders);
+    for (const arr of this.hash.values()) drop(arr);
+  }
+
+  // the obstacle containing a 3D point (null for open air or bare ground)
+  colliderAt(x, y, z) {
+    for (const c of this.collidersNear(x, z)) {
+      if (y < c.top && y > c.base && (x - c.x) ** 2 + (z - c.z) ** 2 < c.r * c.r) return c;
+    }
+    return null;
   }
 
   collidersNear(x, z) {
@@ -169,8 +189,10 @@ export class Terrain {
 
   // Place obstacles deterministically and mirror them for fairness.
   // All props are instanced so the whole map costs only a handful of draw calls.
+  // Returns the crate spots; they become destructible boxes (see destructibles.js).
   populate(scene, tex) {
     const rnd = mulberry32(this.seed * 31 + 5);
+    const typeRnd = mulberry32(this.seed * 7 + 3);
     const items = { rock: [], crate: [], wall: [], tree: [] };
 
     const blocked = (x, z) => {
@@ -181,15 +203,16 @@ export class Terrain {
       return false;
     };
 
-    const place = (x, z, kind, rot, scale) => {
+    const place = (x, z, kind, rot, scale, type = null) => {
+      // mirrored pairs share the box type so both sides stay fair
+      if (kind === 'crate' && !type) { const t = typeRnd(); type = t < 0.42 ? 'wood' : t < 0.62 ? 'metal' : t < 0.86 ? 'barrel' : 'supply'; }
       for (const s of [1, -1]) {
         const px = x * s, pz = z * s;
         const y = this.heightAt(px, pz);
         const a = rot + (s < 0 ? Math.PI : 0);
-        items[kind].push({ x: px, y, z: pz, a, scale, v: Math.floor(rnd() * 3) });
+        items[kind].push({ x: px, y, z: pz, a, scale, v: Math.floor(rnd() * 3), type });
         if (kind === 'rock') this.addCollider(px, pz, scale * 1.05, scale * 1.4);
-        else if (kind === 'crate') this.addCollider(px, pz, 0.95, 1.45);
-        else if (kind === 'tree') this.addCollider(px, pz, 0.4, 9);
+        else if (kind === 'tree') this.addCollider(px, pz, 0.4, this.world.tree === 'cactus' ? 3.6 * scale : 9);
         else if (kind === 'wall') {
           for (let t = -2.25 + 0.3; t <= 2.25 - 0.3; t += 0.55) this.addCollider(px + Math.cos(a) * t, pz + Math.sin(a) * t, 0.38, 2.0);
         }
@@ -197,13 +220,14 @@ export class Terrain {
     };
 
     // Hand-placed cover on the central hill and at the fords
-    place(4.5, 2.5, 'crate', 0.3, 1);
+    place(4.5, 2.5, 'crate', 0.3, 1, 'wood');
+    place(2.5, -5.5, 'crate', 0.9, 1, 'barrel');
     place(-5, 1.5, 'wall', 0.4, 1);
     place(8.5, -3, 'rock', 0.7, 1.2);
     place(-18, 28, 'wall', 0.1, 1);
-    place(22, 27, 'crate', 0.5, 1);
+    place(22, 27, 'crate', 0.5, 1, 'metal');
     place(10, 45, 'wall', 0, 1);
-    place(-10, 47, 'crate', 0.2, 1);
+    place(-10, 47, 'crate', 0.2, 1, 'supply');
     place(0, 40, 'rock', 1.2, 1.3);
 
     let tries = 0, placed = 0;
@@ -229,6 +253,7 @@ export class Terrain {
     }
 
     this.buildProps(scene, items, tex);
+    return items.crate;
   }
 
   buildProps(scene, items, tex) {
@@ -259,28 +284,57 @@ export class Terrain {
       });
     }
 
-    // crates
-    const crateGeo = new THREE.BoxGeometry(1.6, 1.5, 1.6);
-    const crateMat = new THREE.MeshStandardMaterial({ map: tex.wood, roughness: 0.8 });
-    inst(crateGeo, crateMat, items.crate, (c) => { p.set(c.x, c.y + 0.7, c.z); e.set(0, c.a, 0); s.set(1, 1, 1); });
-
     // concrete barriers
     const wallGeo = new THREE.BoxGeometry(4.5, 2.1, 0.55);
     const wallMat = new THREE.MeshStandardMaterial({ map: tex.concrete, roughness: 0.9 });
     inst(wallGeo, wallMat, items.wall, (w) => { p.set(w.x, w.y + 0.9, w.z); e.set(0, -w.a, 0); s.set(1, 1, 1); });
 
-    // pines: trunk + 4 foliage tiers
+    if (this.world.tree === 'cactus') {
+      // saguaro-like cactus: ribbed trunk with two arms, merged into one geometry
+      const parts = [];
+      const seg = (r, h, x, y, z, rz = 0) => { const g = new THREE.CylinderGeometry(r * 0.9, r, h, 10, 1); g.rotateZ(rz); g.translate(x, y, z); parts.push(g); };
+      seg(0.3, 3.6, 0, 1.8, 0);
+      const cap = new THREE.SphereGeometry(0.27, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2); cap.translate(0, 3.6, 0); parts.push(cap);
+      seg(0.18, 0.7, 0.42, 1.5, 0, Math.PI / 2); seg(0.18, 1.1, 0.75, 2.0, 0);
+      seg(0.16, 0.55, -0.36, 2.1, 0, Math.PI / 2); seg(0.16, 0.8, -0.6, 2.45, 0);
+      for (const [x, y] of [[0.75, 2.55], [-0.6, 2.85]]) { const c = new THREE.SphereGeometry(0.17, 8, 5, 0, Math.PI * 2, 0, Math.PI / 2); c.translate(x, y, 0); parts.push(c); }
+      const geo = mergeGeometries(parts.map((g) => g.toNonIndexed()));
+      const pa = geo.attributes.position, tmp = new THREE.Vector3();
+      for (let i = 0; i < pa.count; i++) { // ribs
+        tmp.fromBufferAttribute(pa, i);
+        const a = Math.atan2(tmp.z, tmp.x), k = 1 + Math.cos(a * 10) * 0.05;
+        pa.setX(i, tmp.x * (Math.abs(tmp.x) < 0.35 ? k : 1)); pa.setZ(i, tmp.z * k);
+      }
+      geo.computeVertexNormals();
+      const mat = new THREE.MeshStandardMaterial({ color: this.world.leaf, roughness: 0.75, flatShading: true });
+      inst(geo, mat, items.tree, (t) => { p.set(t.x, t.y - 0.1, t.z); e.set(0, t.a, 0); s.setScalar(t.scale * 0.9); });
+      return;
+    }
+
+    // pines: trunk + 4 foliage tiers (snow on the upper side in winter)
     const trunkGeo = new THREE.CylinderGeometry(0.16, 0.32, 3.2, 7); trunkGeo.translate(0, 1.6, 0);
     const trunkMat = new THREE.MeshStandardMaterial({ map: tex.bark, roughness: 1 });
     inst(trunkGeo, trunkMat, items.tree, (t) => { p.set(t.x, t.y, t.z); e.set(0, t.a, 0); s.setScalar(t.scale); });
-    const leafMat = new THREE.MeshStandardMaterial({ color: 0x2c4a26, roughness: 0.9, flatShading: true });
+    const snowy = this.world.snowyLeaves;
+    const leafMat = new THREE.MeshStandardMaterial({ color: snowy ? 0xffffff : this.world.leaf, vertexColors: snowy, roughness: 0.9, flatShading: true });
+    const leaf = new THREE.Color(this.world.leaf), snow = new THREE.Color(0xeef3f8), tc = new THREE.Color();
     for (let k = 0; k < 4; k++) {
       const r = 2.0 - k * 0.42, h = 2.2 - k * 0.25;
-      const g = new THREE.ConeGeometry(r, h, 9, 2);
+      let g = new THREE.ConeGeometry(r, h, 9, 2);
       const pa = g.attributes.position;
       for (let i = 0; i < pa.count; i++) {
         const y = pa.getY(i);
         if (y < h / 2 - 0.01) { const j = 0.85 + Math.abs(Math.sin(i * 12.9898 + k) * 0.3); pa.setX(i, pa.getX(i) * j); pa.setZ(i, pa.getZ(i) * j); pa.setY(i, y - (y < -h / 2 + 0.01 ? Math.sin(i) * 0.15 : 0)); }
+      }
+      if (snowy) {
+        g = g.toNonIndexed();
+        const q = g.attributes.position, col = new Float32Array(q.count * 3);
+        for (let i = 0; i < q.count; i++) {
+          const y = (q.getY(i) + h / 2) / h, n = Math.abs(Math.sin(i * 7.31 + k * 3.7));
+          tc.copy(leaf).lerp(snow, Math.min(1, y > 0.2 ? 0.55 + n * 0.45 : n * 0.2));
+          col.set([tc.r, tc.g, tc.b], i * 3);
+        }
+        g.setAttribute('color', new THREE.BufferAttribute(col, 3));
       }
       g.computeVertexNormals();
       g.translate(0, 2.6 + k * 1.15, 0);

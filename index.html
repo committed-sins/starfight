@@ -59,12 +59,16 @@
   <div class="tokens-bar"><span class="coin"></span><b class="tokens">0</b> Tokens</div>
   <button id="btnStart">Gegen Bots spielen</button>
   <div class="seg" id="diffSel"><span>Gegner:</span><button data-d="easy">Leicht</button><button data-d="normal">Normal</button><button data-d="hard">Schwer</button></div>
+  <div class="seg worldSel"><span>Welt:</span><button data-w="green">Grünland</button><button data-w="desert">Wüste</button><button data-w="winter">Winter</button></div>
   <div class="row">
     <button class="secondary" id="btnMp">Mehrspieler</button>
     <button class="secondary" id="btnShop">Shop</button>
     <button class="secondary" id="btnHelp">Steuerung</button>
   </div>
-  <label class="sens">Empfindlichkeit <input id="sens" type="range" min="0.3" max="2.5" step="0.1"></label>
+  <div class="sliders">
+    <label class="sens">Empfindlichkeit <input id="sens" type="range" min="0.3" max="2.5" step="0.1"></label>
+    <label class="sens">Lautstärke <input id="vol" type="range" min="0" max="1" step="0.05"></label>
+  </div>
   <p class="hint">Am besten im Querformat spielen. Am PC: Maus wird beim Start gefangen, Esc gibt sie frei.</p>
 </div>
 
@@ -77,6 +81,7 @@
     <li><b>Granate</b> halten zeigt die Flugbahn, loslassen wirft.</li>
     <li>Am PC: WASD, Maus, Linksklick feuern, Rechtsklick Visier, Leertaste springen, C ducken, Shift sprinten, G Granate, R nachladen.</li>
     <li>Geschosse fallen mit der Entfernung. Kopftreffer zählen doppelt. Von oben siehst du weiter.</li>
+    <li>Kisten lassen sich zerschießen: Holzkisten brechen schnell, Stahlkisten halten viel aus, rote Fässer explodieren, grüne Versorgungskisten lassen ein Sanitätspaket fallen (Leben, Munition, Granate).</li>
     <li>Haltet den Gipfel für Punkte. 150 Punkte oder die Führung nach 5 Minuten gewinnen. Siege bringen Tokens für den Shop.</li>
   </ul>
   <button class="secondary back">Zurück</button>
@@ -99,6 +104,8 @@
   <div id="mpLobby" hidden>
     <p>Raum <b id="lobbyRoom" class="code"></b></p>
     <div id="lobbyTeams"></div>
+    <div class="seg worldSel" id="lobbyWorldSel"><span>Welt:</span><button data-w="green">Grünland</button><button data-w="desert">Wüste</button><button data-w="winter">Winter</button></div>
+    <p id="lobbyWorldHint" class="hint"></p>
     <div class="row"><button id="btnMpStart">Match starten</button><span id="lobbyWait" class="hint">Warte auf den Host …</span></div>
   </div>
   <p id="mpError" class="error"></p>
@@ -113,6 +120,7 @@
   <div class="row"><button id="btnAgain">Nochmal</button><button class="secondary" id="btnMenu">Menü</button></div>
 </div>
 
+<div id="toast"></div>
 <div id="rotate">Bitte Gerät ins Querformat drehen ↻</div>
 
 <script type="module" src="src/main.js"></script>

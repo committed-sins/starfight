@@ -62,22 +62,28 @@ function canvasTexture(size, paint, { srgb = true, repeat = true } = {}) {
 function smoothstep01(t) { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t); }
 function octaves(seed, periods) { return periods.map((p, k) => new TileNoise(seed + k * 17, p)); }
 
-export function makeTextures() {
+export function makeTextures(world) {
   const S = 256;
+  const G = world.ground;
   const grassN = octaves(11, [4, 8, 16, 32, 64]);
   const rockN = octaves(23, [4, 8, 16, 32, 64, 128]);
   const dirtN = octaves(37, [8, 16, 32, 64, 128]);
   const sandN = octaves(51, [8, 32, 128]);
   const rnd = mulberry32(99);
 
+  // "grass" is the main ground layer: meadow, dunes or snow depending on the world
   const grass = canvasTexture(S, (d, s) => {
+    const g = G.grass;
     for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
       const n = fbm(grassN, x, y, s), k = (y * s + x) * 4;
       const fine = grassN[4].sample(x / s * 64, y / s * 64);
-      d[k] = 58 + n * 50 + fine * 25; d[k + 1] = 82 + n * 55 + fine * 30; d[k + 2] = 34 + n * 20; d[k + 3] = 255;
+      let r = 1;
+      if (g.ripples) r = 0.9 + 0.1 * Math.sin((y + grassN[1].sample(x / s * 8, y / s * 8) * 40) * 0.39); // wind ripples in sand
+      for (let c = 0; c < 3; c++) d[k + c] = (g.base[c] + n * g.n[c] + fine * g.fine[c]) * r;
+      if (g.sparkle && rnd() < 0.004) d[k] = d[k + 1] = d[k + 2] = 255;
+      d[k + 3] = 255;
     }
-    // blade strokes
-    for (let i = 0; i < 2600; i++) {
+    if (g.blades) for (let i = 0; i < 2600; i++) {
       const x = rnd() * s, y = rnd() * s, l = 2 + rnd() * 5, a = -Math.PI / 2 + (rnd() - 0.5) * 0.9;
       const br = 0.75 + rnd() * 0.6;
       for (let t = 0; t < l; t++) {
@@ -93,14 +99,19 @@ export function makeTextures() {
       const ridge = 1 - Math.abs(rockN[2].sample(x / s * 16, y / s * 16) * 2 - 1);
       const crack = 1 - smoothstep01((ridge - 0.9) / 0.08) * 0.35;
       const v = (62 + n * 80) * crack;
-      d[k] = v * 1.05; d[k + 1] = v * 0.99; d[k + 2] = v * 0.9; d[k + 3] = 255;
+      d[k] = v * G.rock[0]; d[k + 1] = v * G.rock[1]; d[k + 2] = v * G.rock[2]; d[k + 3] = 255;
     }
   });
 
   const dirt = canvasTexture(S, (d, s) => {
     for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
       const n = fbm(dirtN, x, y, s), k = (y * s + x) * 4;
-      d[k] = 92 + n * 70; d[k + 1] = 74 + n * 55; d[k + 2] = 52 + n * 38; d[k + 3] = 255;
+      const g = G.dirt;
+      let m = 1;
+      if (g.cracks) { const c = 1 - Math.abs(dirtN[3].sample(x / s * 64, y / s * 64) * 2 - 1); if (c > 0.95) m = 0.72; } // dried mud
+      for (let c = 0; c < 3; c++) d[k + c] = (g.base[c] + n * g.n[c]) * m;
+      if (g.snowy && dirtN[2].sample(x / s * 32, y / s * 32) > 0.42) { d[k] = 214 + n * 30; d[k + 1] = 220 + n * 30; d[k + 2] = 230 + n * 25; }
+      d[k + 3] = 255;
     }
     for (let i = 0; i < 500; i++) { // pebbles
       const x = Math.floor(rnd() * s), y = Math.floor(rnd() * s), r = 1 + rnd() * 2, g = 120 + rnd() * 70;
@@ -113,7 +124,8 @@ export function makeTextures() {
   const sand = canvasTexture(S, (d, s) => {
     for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
       const n = fbm(sandN, x, y, s), k = (y * s + x) * 4, g = rnd() * 18;
-      d[k] = 170 + n * 50 + g; d[k + 1] = 150 + n * 45 + g; d[k + 2] = 110 + n * 35 + g; d[k + 3] = 255;
+      for (let c = 0; c < 3; c++) d[k + c] = G.sand.base[c] + n * G.sand.n[c] + g;
+      d[k + 3] = 255;
     }
   });
 
@@ -155,16 +167,56 @@ export function makeTextures() {
     }
   }, { srgb: false });
 
-  return { grass, rock, dirt, sand, wood, concrete, bark, waterNormal };
+  // painted steel crate with ribs and scratches
+  const metal = canvasTexture(128, (d, s) => {
+    const n = octaves(101, [8, 32, 128]);
+    for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
+      const k = (y * s + x) * 4, rib = (x % 32) < 3 ? 0.7 : (x % 32) < 5 ? 1.15 : 1;
+      const edge = x < 6 || y < 6 || x > s - 7 || y > s - 7 ? 0.75 : 1;
+      const scratch = rnd() < 0.01 ? 1.6 : 1, rust = n[1].sample(x / s * 32, y / s * 32) > 0.72 ? 1 : 0;
+      const v = (0.8 + fbm(n, x, y, s) * 0.3) * rib * edge * scratch;
+      d[k] = (rust ? 110 : 62) * v; d[k + 1] = (rust ? 64 : 76) * v; d[k + 2] = (rust ? 36 : 58) * v; d[k + 3] = 255;
+    }
+  });
+
+  // red fuel barrel with hazard band
+  const barrel = canvasTexture(128, (d, s) => {
+    const n = octaves(111, [8, 32]);
+    for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
+      const k = (y * s + x) * 4, v = 0.8 + fbm(n, x, y, s) * 0.3;
+      const ring = Math.abs(y - s * 0.3) < 3 || Math.abs(y - s * 0.7) < 3;
+      const band = y > s * 0.42 && y < s * 0.58;
+      const stripe = ((x + y) % 24) < 12;
+      let c = [150, 28, 20];
+      if (band) c = stripe ? [220, 180, 30] : [30, 28, 26];
+      if (ring) c = [90, 20, 16];
+      d[k] = c[0] * v; d[k + 1] = c[1] * v; d[k + 2] = c[2] * v; d[k + 3] = 255;
+    }
+  });
+
+  // olive supply crate with a white cross
+  const supply = canvasTexture(128, (d, s) => {
+    const n = octaves(121, [8, 32, 64]);
+    for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
+      const k = (y * s + x) * 4, v = 0.8 + fbm(n, x, y, s) * 0.3;
+      const cx = Math.abs(x - s / 2), cy = Math.abs(y - s / 2);
+      const cross = (cx < 9 && cy < 30) || (cy < 9 && cx < 30);
+      const frame = x < 8 || y < 8 || x > s - 9 || y > s - 9;
+      const c = cross ? [225, 225, 215] : frame ? [52, 60, 36] : [78, 90, 52];
+      d[k] = c[0] * v; d[k + 1] = c[1] * v; d[k + 2] = c[2] * v; d[k + 3] = 255;
+    }
+  });
+
+  return { grass, rock, dirt, sand, wood, concrete, bark, waterNormal, metal, barrel, supply };
 }
 
 // ---------- sky + lighting ----------
-export function setupSky(scene, renderer, sunDir) {
+export function setupSky(scene, renderer, sunDir, opts = { turbidity: 2.5, rayleigh: 2.2 }) {
   const sky = new Sky();
   sky.scale.setScalar(900);
   const u = sky.material.uniforms;
-  u.turbidity.value = 2.5;
-  u.rayleigh.value = 2.2;
+  u.turbidity.value = opts.turbidity;
+  u.rayleigh.value = opts.rayleigh;
   u.mieCoefficient.value = 0.005;
   u.mieDirectionalG.value = 0.85;
   u.sunPosition.value.copy(sunDir).multiplyScalar(450);
@@ -179,8 +231,8 @@ export function setupSky(scene, renderer, sunDir) {
   for (const k of ['turbidity', 'rayleigh', 'mieCoefficient', 'mieDirectionalG']) sky2.material.uniforms[k].value = u[k].value;
   envScene.add(sky2);
   const env = pmrem.fromScene(envScene, 0, 0.1, 1000).texture;
-  scene.environment = env;
   pmrem.dispose();
+  sky2.material.dispose(); sky2.geometry.dispose();
   return { sky, env };
 }
 
@@ -212,7 +264,7 @@ export function terrainMaterial(tex) {
 }
 
 // ---------- grass ----------
-export function makeGrass(terrain, count, isGrassAt) {
+export function makeGrass(terrain, count, isGrassAt, color = [0.32, 0.45, 0.17], vari = [0.12, 0.15, 0.06]) {
   if (!count) return null;
   // one clump = 5 curved blades
   const pos = [], col = [], idx = [];
@@ -269,7 +321,7 @@ export function makeGrass(terrain, count, isGrassAt) {
     q.setFromAxisAngle(up, r() * Math.PI * 2);
     const sc = 0.6 + r() * 0.6;
     s.set(sc, sc * (0.8 + r() * 0.6), sc);
-    c.setRGB(0.32 + r() * 0.12, 0.45 + r() * 0.15, 0.17 + r() * 0.06);
+    const cv = r(); c.setRGB(color[0] + cv * vari[0], color[1] + cv * vari[1], color[2] + cv * vari[2]);
     const bi = Math.min(N - 1, Math.floor((z + 64) / CH)) * N + Math.min(N - 1, Math.floor((x + 64) / CH));
     buckets[bi].push([m.compose(p, q, s).clone(), c.clone()]);
     placed++;
@@ -301,11 +353,66 @@ export function makeGrass(terrain, count, isGrassAt) {
 }
 
 // ---------- water ----------
-export function waterMaterial(tex) {
+export function waterMaterial(tex, kind = 'water') {
   tex.waterNormal.repeat.set(10, 10);
+  if (kind === 'ice') {
+    return new THREE.MeshStandardMaterial({
+      color: 0xb8d4e4, roughness: 0.18, metalness: 0.05, normalMap: tex.waterNormal, normalScale: new THREE.Vector2(0.15, 0.15), envMapIntensity: 1.1,
+    });
+  }
   const mat = new THREE.MeshStandardMaterial({
     color: 0x1d4a5a, roughness: 0.06, metalness: 0.15, transparent: true, opacity: 0.82,
     normalMap: tex.waterNormal, normalScale: new THREE.Vector2(0.45, 0.45), envMapIntensity: 1.2,
   });
   return mat;
+}
+
+// ---------- weather particles (snowfall, drifting dust) ----------
+// All motion happens in the vertex shader; the box of particles follows the camera.
+export function makeParticles(kind) {
+  if (!kind) return null;
+  const snow = kind === 'snow';
+  const count = QUALITY.level >= 2 ? 2600 : QUALITY.level === 1 ? 1500 : 700;
+  const BOX = snow ? 44 : 60;
+  const r = mulberry32(17);
+  const pos = new Float32Array(count * 3), rnd = new Float32Array(count);
+  for (let i = 0; i < count; i++) { pos[i * 3] = r() * BOX; pos[i * 3 + 1] = r() * BOX * 0.5; pos[i * 3 + 2] = r() * BOX; rnd[i] = r(); }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('rnd', new THREE.BufferAttribute(rnd, 1));
+  const uniforms = {
+    uTime: { value: 0 }, uCam: { value: new THREE.Vector3() }, uBox: { value: new THREE.Vector3(BOX, BOX * 0.5, BOX) },
+    uFall: { value: snow ? 1.3 : 0.15 }, uWind: { value: new THREE.Vector2(snow ? 0.6 : 3.2, snow ? 0.3 : 1.1) },
+    uSize: { value: (snow ? 0.06 : 0.04) * innerHeight }, uColor: { value: new THREE.Color(snow ? 0xffffff : 0xe8d2a8) },
+    uAlpha: { value: snow ? 0.9 : 0.35 },
+  };
+  const mat = new THREE.ShaderMaterial({
+    uniforms, transparent: true, depthWrite: false,
+    vertexShader: `
+      uniform float uTime, uFall, uSize; uniform vec3 uCam, uBox; uniform vec2 uWind;
+      attribute float rnd; varying float vFade;
+      void main() {
+        vec3 p = position;
+        p.y -= uTime * uFall * (0.7 + rnd * 0.6);
+        p.x += uTime * uWind.x + sin(uTime * 0.9 + rnd * 40.0) * 0.6;
+        p.z += uTime * uWind.y + cos(uTime * 0.7 + rnd * 30.0) * 0.6;
+        p = mod(p - uCam + uBox * 0.5, uBox) + uCam - uBox * 0.5;
+        vec4 mv = modelViewMatrix * vec4(p, 1.0);
+        float d = -mv.z;
+        vFade = smoothstep(0.5, 2.0, d) * (1.0 - smoothstep(uBox.x * 0.3, uBox.x * 0.5, d));
+        gl_PointSize = uSize * (0.6 + rnd * 0.8) / max(d, 0.5);
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: `
+      uniform vec3 uColor; uniform float uAlpha; varying float vFade;
+      void main() {
+        float r = length(gl_PointCoord - 0.5);
+        if (r > 0.5) discard;
+        gl_FragColor = vec4(uColor, uAlpha * vFade * (1.0 - r * 1.6));
+      }`,
+  });
+  const pts = new THREE.Points(geo, mat);
+  pts.frustumCulled = false;
+  pts.userData.uniforms = uniforms;
+  return pts;
 }

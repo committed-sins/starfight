@@ -15,11 +15,22 @@ export class NavGrid {
       const k = i * N + j;
       this.h[k] = terrain.heightAt(x, z);
       this.water[k] = terrain.isWater(x, z) ? 1 : 0;
-      let ok = Math.max(Math.abs(x), Math.abs(z)) < PLAY_LIMIT - 1;
-      if (ok) for (const c of terrain.colliders) {
-        if ((c.x - x) ** 2 + (c.z - z) ** 2 < (c.r + 0.9) ** 2) { ok = false; break; }
-      }
-      this.open[k] = ok ? 1 : 0;
+      this.open[k] = this.isOpen(x, z) ? 1 : 0;
+    }
+  }
+
+  isOpen(x, z) {
+    if (Math.max(Math.abs(x), Math.abs(z)) >= PLAY_LIMIT - 1) return false;
+    for (const c of this.t.colliders) if ((c.x - x) ** 2 + (c.z - z) ** 2 < (c.r + 0.9) ** 2) return false;
+    return true;
+  }
+
+  // re-check cells around a spot after an obstacle appeared or was destroyed
+  refreshArea(x, z, r) {
+    const [i0, j0] = this.cellOf(x - r - 2, z - r - 2), [i1, j1] = this.cellOf(x + r + 2, z + r + 2);
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+      const c = this.center(i, j);
+      this.open[i * N + j] = this.isOpen(c.x, c.z) ? 1 : 0;
     }
   }
 

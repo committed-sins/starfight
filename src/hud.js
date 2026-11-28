@@ -2,6 +2,7 @@
 import { HALF } from './terrain.js';
 import { GRENADE } from './combat.js';
 import { WEAPONS, GEAR, CAMOS, DIFFICULTY } from './loadout.js';
+import { WORLDS } from './worlds.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -31,6 +32,21 @@ export class Hud {
     for (const b of document.querySelectorAll('#diffSel button')) b.addEventListener('click', () => {
       this.g.profile.difficulty = b.dataset.d; this.g.profile.save(); this.refreshMenu();
     });
+    // world choice: in the main menu, and for the host in the lobby
+    for (const b of document.querySelectorAll('.worldSel button')) b.addEventListener('click', () => {
+      if (this.g.net && !this.g.net.isHost) return;
+      this.g.profile.world = b.dataset.w; this.g.profile.save();
+      this.g.loadWorld(b.dataset.w);
+      if (this.g.net?.isHost) this.g.hostBuildRoster();
+      this.refreshMenu(); this.lobby();
+    });
+    // audio may only start after a user gesture
+    const unlock = () => this.g.audio.unlock();
+    addEventListener('pointerdown', unlock, true);
+    addEventListener('keydown', unlock, true);
+    const vol = $('vol');
+    vol.value = this.g.audio.volume;
+    vol.addEventListener('input', () => this.g.audio.setVolume(Number(vol.value)));
     // multiplayer
     $('btnMp').addEventListener('click', () => {
       $('mpName').value = this.g.profile.name || '';
@@ -54,6 +70,7 @@ export class Hud {
   }
 
   launch() {
+    this.g.audio.unlock();
     const el = document.documentElement;
     if (matchMedia('(pointer: coarse)').matches && el.requestFullscreen && !document.fullscreenElement) {
       el.requestFullscreen({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.('landscape').catch(() => {})).catch(() => {});
@@ -72,14 +89,17 @@ export class Hud {
       const x = (j / size) * HALF * 2 - HALF, z = (i / size) * HALF * 2 - HALF;
       const h = t.heightAt(x, z);
       const k = (i * size + j) * 4;
-      if (t.isWater(x, z)) { img.data.set([38, 84, 110, 255], k); continue; }
+      const W = this.g.world;
+      if (h < -2.3 && t.water !== 'none') { img.data.set([...W.mapWater, 255], k); continue; }
       const v = Math.max(0, Math.min(1, (h + 4) / 16));
       const contour = Math.abs((h % 2 + 2) % 2 - 1) < 0.1 ? 0.78 : 1;
-      img.data.set([(52 + v * 140) * contour, (66 + v * 120) * contour, (44 + v * 80) * contour, 255], k);
+      const [a, b] = W.map;
+      img.data.set([0, 1, 2].map((c) => Math.min(255, (a[c] + v * b[c]) * contour)).concat(255), k);
     }
     ctx.putImageData(img, 0, 0);
     ctx.fillStyle = 'rgba(30,30,30,.65)';
     for (const c2 of t.colliders) {
+      if (c2.box) continue; // boxes can be destroyed, so they are not baked into the map
       const x = (c2.x + HALF) / (HALF * 2) * size, y = (c2.z + HALF) / (HALF * 2) * size;
       ctx.fillRect(x - 0.8, y - 0.8, 1.6, 1.6);
     }
@@ -90,6 +110,17 @@ export class Hud {
     const p = this.g.profile;
     for (const el of document.querySelectorAll('.tokens')) el.textContent = p.tokens;
     for (const b of document.querySelectorAll('#diffSel button')) b.classList.toggle('on', b.dataset.d === p.difficulty);
+    const w = this.g.net && !this.g.net.isHost ? this.g.lobbyWorld : p.world;
+    for (const b of document.querySelectorAll('.worldSel button')) b.classList.toggle('on', b.dataset.w === w);
+  }
+
+  onWorldChange() { this.mapImage = this.renderHeightImage(); }
+
+  toast(msg) {
+    const el = $('toast');
+    el.textContent = msg; el.classList.add('show');
+    clearTimeout(this.toastT);
+    this.toastT = setTimeout(() => el.classList.remove('show'), 2200);
   }
 
   renderShop() {
@@ -134,6 +165,9 @@ export class Hud {
     $('lobbyTeams').innerHTML = `<div class="tm blue"><h4>Team Blau</h4><ul>${team(0)}</ul></div><div class="tm red"><h4>Team Rot</h4><ul>${team(1)}</ul></div>`;
     $('btnMpStart').hidden = !n.isHost;
     $('lobbyWait').hidden = n.isHost;
+    $('lobbyWorldSel').classList.toggle('locked', !n.isHost);
+    $('lobbyWorldHint').textContent = n.isHost ? 'Du bist Host und wählst die Welt.' : `Der Host hat ${WORLDS[g.lobbyWorld]?.name || 'Grünland'} gewählt.`;
+    this.refreshMenu();
   }
 
   netError(msg) {
@@ -152,6 +186,7 @@ export class Hud {
   }
 
   hitMarker(head, kill) {
+    this.g.audio.hitMarker(head, kill);
     this.hitT = kill ? 0.35 : 0.15;
     this.el.hit.className = 'show' + (head ? ' head' : '') + (kill ? ' kill' : '');
   }

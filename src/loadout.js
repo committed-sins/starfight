@@ -56,12 +56,13 @@ export class Profile {
     this.camo = d.camo ?? 'black';
     this.gear = new Set(d.gear ?? []);       // equipped gear (all owned gear can be equipped)
     this.difficulty = d.difficulty ?? 'normal';
+    this.world = d.world ?? 'green';
     this.name = d.name ?? '';
   }
   save() {
     localStorage.setItem(KEY, JSON.stringify({
       tokens: this.tokens, owned: [...this.owned], weapon: this.weapon, camo: this.camo,
-      gear: [...this.gear], difficulty: this.difficulty, name: this.name,
+      gear: [...this.gear], difficulty: this.difficulty, world: this.world, name: this.name,
     }));
   }
   price(id) { return (WEAPONS[id] || GEAR[id] || CAMOS[id]).price; }

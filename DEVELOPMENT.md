@@ -29,6 +29,29 @@ Jeder andere statische Webserver funktioniert ebenso (die Seite muss über `http
 - **Granaten** fliegen im Bogen, prallen vom Gelände ab und schaden nur mit Sichtlinie zur Explosion: Deckung schützt.
 - **Leben** regeneriert sich, wenn du 4,5 Sekunden keinen Schaden nimmst. Magazin 30 Schuss, Nachladen 2,2 s.
 
+## Welten
+
+Im Startbildschirm wählbar, im Mehrspieler bestimmt der Host die Welt in der Lobby. Jede Welt hat eine eigene Karte (gleicher Aufbau, andere Form), eigenes Licht, Himmel, Nebel, Bodentexturen, Pflanzen und Geräusche:
+
+- **Grünland**: Wiesen, Kiefern, Fluss mit Furten, Vogelstimmen.
+- **Wüste**: Dünen und roter Fels, Kakteen, ausgetrocknetes Flussbett, Staub in der Luft, heulender Wind.
+- **Winter**: Schnee, verschneite Kiefern, zugefrorener Fluss (begehbar), Schneefall, kalter Wind.
+
+## Zerstörbare Kisten
+
+Kisten lassen sich mit Schüssen und Granaten zerstören. Sie splittern, wackeln bei Treffern und werden dunkler, je mehr Schaden sie haben. Die Bots verlieren dadurch auch ihre Deckung.
+
+| Kiste | Hält aus | Besonderheit |
+| --- | --- | --- |
+| Holzkiste | 60 | bricht schnell |
+| Stahlkiste | 240 | Funken und Querschläger |
+| Rotes Fass | 30 | explodiert (Radius 6 m), trifft alle in der Nähe, auch das eigene Team, und sprengt Kisten daneben |
+| Versorgungskiste | 45 | lässt ein Sanitätspaket fallen: +50 Leben, volles Magazin, Granate sofort bereit |
+
+## Sound
+
+Alle Geräusche werden mit der Web Audio API erzeugt, ohne Audiodateien: Schüsse je Waffe, Einschläge (Erde, Stein, Holz, Metall), Treffer- und Abschussbestätigung, Schritte je Untergrund (Gras, Sand, Schnee, Wasser, Eis), Springen und Landen, Nachladen, Granaten, Explosionen, splitternde Kisten, Wind je Welt. Geräusche anderer Spieler kommen aus der richtigen Richtung, werden mit der Entfernung leiser und dumpfer und kommen mit Schallgeschwindigkeit verzögert an. Die Lautstärke lässt sich im Startbildschirm einstellen.
+
 ## Gegner, Tokens und Shop
 
 - **Schwierigkeit** (Startbildschirm): Leicht, Normal oder Schwer. Bots streuen stärker als du (Leicht 3,2-fach, Normal 2,2-fach, Schwer 1,4-fach), reagieren verzögert, zielen mit Fehlern, die mit der Entfernung wachsen, und schießen in kurzen Feuerstößen.
@@ -57,7 +80,7 @@ Technik: Jedes Gerät simuliert seine eigene Spielfigur und meldet Position, Sch
 | Granate halten, loslassen | G halten, loslassen | Granate mit Flugbahnvorschau werfen |
 | Laden | R | Nachladen |
 
-Die Empfindlichkeit fürs Umsehen lässt sich im Startbildschirm einstellen.
+Die Empfindlichkeit fürs Umsehen und die Lautstärke lassen sich im Startbildschirm einstellen.
 
 ## Aufbau
 
@@ -69,7 +92,10 @@ Die Empfindlichkeit fürs Umsehen lässt sich im Startbildschirm einstellen.
 | `src/terrain.js` | Höhenkarte, Hindernisse, Sichtlinien- und Kollisionsabfragen |
 | `src/nav.js` | Navigationsgitter mit steigungsabhängigem A* für die Bots |
 | `src/fighter.js` | Kämpfer: Modell, Bewegung im Gelände, Waffe, Leben |
-| `src/combat.js` | Geschosse, Granaten, Effekte |
+| `src/combat.js` | Geschosse, Granaten, Explosionen, Effekte |
+| `src/destructibles.js` | Zerstörbare Kisten, Fässer, Trümmer, Sanitätspakete |
+| `src/worlds.js` | Welten: Licht, Himmel, Boden, Pflanzen, Wasser, Wetter |
+| `src/audio.js` | Prozeduraler Sound mit Raumklang (Web Audio API) |
 | `src/bot.js` | Bot-KI: Ziele, Höhe und Deckung suchen, Zielen mit Reaktionszeit |
 | `src/input.js` | Virtuelle Joysticks und Knöpfe, Tastatur/Maus |
 | `src/hud.js` | Anzeige, Minimap, Menüs, Shop, Lobby |
@@ -82,6 +108,6 @@ Zum Testen der Logik ohne Rendering: in der Browser-Konsole `game.simulate(30)` 
 ## Nächste Schritte (Ideen)
 
 - Mehrere Klassen (Scharfschütze, MG, Sanitäter) und Ducken/Hinlegen
-- Geräusche, echte Modelle und Animationen (glTF)
+- Echte Modelle und Animationen (glTF)
 - Server-autoritativer Mehrspieler gegen Schummeln
-- Mehr Karten, zerstörbare Deckung, Tag/Nacht
+- Tag/Nacht, zerstörbare Mauern
