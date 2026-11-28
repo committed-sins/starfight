@@ -19,7 +19,7 @@ Jeder andere statische Webserver funktioniert ebenso (die Seite muss über `http
 
 ## Veröffentlichen
 
-Für den Betrieb auf Jaedenar ist https://sf.jaedenar.mcm.cx vorgesehen. GitHub-Releases (`vX.Y.Z`) bauen neue Container-Images. Jaedenar zieht stabile Releases aus der GitHub Container Registry. Einrichtung und Ablauf: [deploy/README.md](deploy/README.md).
+Öffentlich läuft das Spiel unter https://sf.jaedenar.mcm.cx als Docker-Container auf jaedenar. Veröffentlichte GitHub-Releases (`vX.Y.Z`) bauen Container-Images. Jaedenar prüft ungefähr alle zwei Minuten, ob ein neuer stabiler Release verfügbar ist. Einrichtung und Ablauf: [deploy/README.md](deploy/README.md).
 
 ## Spielprinzip
 
