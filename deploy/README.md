@@ -1,6 +1,6 @@
 # Starfight auf jaedenar betreiben
 
-Das Spiel läuft auf jaedenar als ein einzelner Docker-Container hinter Caddy. Ein veröffentlichter **GitHub-Release** (Tag `vX.Y.Z`) baut das Image und legt es in der GitHub Container Registry ab (`ghcr.io/committed-sins/starfight`, als `:vX.Y.Z` und `:latest`). Auf jaedenar prüft ein systemd-Timer alle 2 Minuten, ob es ein neues `:latest` gibt, und startet den Container dann neu.
+Das Spiel läuft unter **https://sf.jaedenar.mcm.cx** auf jaedenar als ein einzelner Docker-Container hinter Caddy. Ein veröffentlichter **GitHub-Release** (Tag `vX.Y.Z`) baut das Image und legt es in der GitHub Container Registry ab (`ghcr.io/committed-sins/starfight`, als `:vX.Y.Z` und `:latest`). Auf jaedenar prüft ein systemd-Timer alle 2 Minuten, ob es ein neues `:latest` gibt, und startet den Container dann neu.
 
 GitHub braucht dafür **keinen Zugang zum Server**: jaedenar holt sich das Image selbst (nur ausgehende Verbindungen). Pushes, Tags ohne Release, Pre-Releases und Pull Requests erreichen den Server nicht.
 
@@ -44,7 +44,7 @@ Das Spiel rechnet im Browser der Spieler. Der Container liefert nur Dateien aus 
    sudo systemctl daemon-reload
    sudo systemctl enable --now starfight-update.timer
    ```
-5. **Caddy**: den Block aus `Caddyfile.snippet` in die Caddyfile übernehmen und `sudo systemctl reload caddy`. Caddy holt das Zertifikat selbst und reicht WebSockets automatisch durch. Der DNS-Eintrag der Adresse muss auf jaedenar zeigen; die Firewall muss nur 80/443 offen haben (wie für Caddy schon nötig).
+5. **Caddy**: den Block aus `Caddyfile.snippet` in die Caddyfile übernehmen und `sudo systemctl reload caddy`. Caddy holt das Zertifikat selbst und reicht WebSockets automatisch durch. Der DNS-Eintrag für `sf.jaedenar.mcm.cx` muss auf jaedenar zeigen; die Firewall muss nur 80/443 offen haben (wie für Caddy schon nötig).
 
 Der Port 8090 ist nur lokal gebunden und braucht keine Firewall-Regel.
 

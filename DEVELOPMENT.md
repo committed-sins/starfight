@@ -19,7 +19,7 @@ Jeder andere statische Webserver funktioniert ebenso (die Seite muss über `http
 
 ## Veröffentlichen
 
-Öffentlich läuft das Spiel als Docker-Container auf jaedenar. Jeder GitHub-Release (`vX.Y.Z`) baut ein neues Image; jaedenar holt es sich innerhalb von 2 Minuten selbst. Einrichtung und Ablauf: [deploy/README.md](deploy/README.md).
+Öffentlich läuft das Spiel unter https://sf.jaedenar.mcm.cx als Docker-Container auf jaedenar. Jeder GitHub-Release (`vX.Y.Z`) baut ein neues Image; jaedenar holt es sich innerhalb von 2 Minuten selbst. Einrichtung und Ablauf: [deploy/README.md](deploy/README.md).
 
 ## Spielprinzip
 
