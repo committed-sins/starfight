@@ -17,6 +17,10 @@ npm run start:lan  # auch im WLAN erreichbar, z. B. vom Handy aus
 
 Jeder andere statische Webserver funktioniert ebenso (die Seite muss über `http://` geladen werden, nicht per `file://`).
 
+## Veröffentlichen
+
+Öffentlich läuft das Spiel als Docker-Container auf jaedenar. Jeder GitHub-Release (`vX.Y.Z`) baut ein neues Image; jaedenar holt es sich innerhalb von 2 Minuten selbst. Einrichtung und Ablauf: [deploy/README.md](deploy/README.md).
+
 ## Spielprinzip
 
 - **Modus „Gipfelsturm“**: Ein Team, das den Gipfel in der Kartenmitte allein besetzt, nimmt ihn ein und bekommt dann 1 Punkt pro Sekunde. Jeder Abschuss bringt 5 Punkte. Wer zuerst 150 Punkte hat oder nach 5 Minuten führt, gewinnt.
@@ -101,7 +105,9 @@ Die Empfindlichkeit fürs Umsehen und die Lautstärke lassen sich im Startbildsc
 | `src/hud.js` | Anzeige, Minimap, Menüs, Shop, Lobby |
 | `src/loadout.js` | Waffen, Ausrüstung, Tarnmuster, Schwierigkeitsstufen, Tokens (Profil) |
 | `src/net.js` | WebSocket-Client für Mehrspieler-Räume |
-| `tools/serve.mjs` | Webserver und WebSocket-Relay für Räume |
+| `tools/serve.mjs` | Webserver und WebSocket-Relay für Räume (mit Limits für den öffentlichen Betrieb) |
+| `Dockerfile`, `deploy/` | Container, Compose-Datei und Deploy-Skript für jaedenar |
+| `.github/workflows/release.yml` | Release → Image bauen und nach ghcr.io pushen |
 
 Zum Testen der Logik ohne Rendering: in der Browser-Konsole `game.simulate(30)` (30 Sekunden Spielzeit).
 

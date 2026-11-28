@@ -1,0 +1,33 @@
+# Starfight on jaedenar. Lives in /opt/starfight next to update.sh.
+# The container is capped hard so it can never take more than its share from other services on the host.
+# STARFIGHT_TAG pins a version (e.g. for a rollback); default follows the newest release.
+services:
+  starfight:
+    image: ghcr.io/committed-sins/starfight:${STARFIGHT_TAG:-latest}
+    container_name: starfight
+    restart: unless-stopped
+    # only reachable from the host itself; the reverse proxy forwards the public URL to it
+    ports:
+      - "127.0.0.1:${STARFIGHT_PORT:-8090}:8080"
+    environment:
+      MAX_CLIENTS: "120"
+      MAX_ROOMS: "40"
+    cpus: "1.0"
+    mem_limit: 512m
+    memswap_limit: 512m
+    pids_limit: 100
+    cpu_shares: 512        # under load other containers (default 1024) get priority
+    read_only: true
+    tmpfs:
+      - /tmp:size=8m
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    networks: [starfight]
+    logging:
+      driver: json-file
+      options: { max-size: "5m", max-file: "2" }
+
+networks:
+  starfight:
+    name: starfight
