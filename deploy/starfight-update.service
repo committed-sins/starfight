@@ -7,4 +7,6 @@ After=network-online.target docker.service
 Type=oneshot
 User=starfight
 WorkingDirectory=/opt/starfight
+StateDirectory=starfight-update
+StateDirectoryMode=0750
 ExecStart=/opt/starfight/update.sh

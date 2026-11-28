@@ -3,7 +3,7 @@
 # STARFIGHT_TAG pins a version (e.g. for a rollback); default follows the newest release.
 services:
   starfight:
-    image: ghcr.io/committed-sins/starfight:${STARFIGHT_TAG:-latest}
+    image: ${STARFIGHT_IMAGE:-ghcr.io/committed-sins/starfight:${STARFIGHT_TAG:-latest}}
     container_name: starfight
     restart: unless-stopped
     # only reachable from the host itself; the reverse proxy forwards the public URL to it

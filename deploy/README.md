@@ -8,7 +8,7 @@ Die [Schritt-für-Schritt-Anleitung](HANDOFF.md) beschreibt den internen Erststa
 
 Ein veröffentlichter GitHub-Release mit Tag `vX.Y.Z` baut das Image `ghcr.io/committed-sins/starfight:vX.Y.Z`. Stabile Releases aktualisieren auch `:latest`. Der für den automatischen Betrieb vorgesehene systemd-Timer prüft ungefähr alle zwei Minuten. Jaedenar zieht das Image selbst aus GHCR.
 
-Das vorhandene Update-Skript wartet bei einem Wechsel noch nicht auf einen erfolgreichen Healthcheck und hat keinen automatischen Rollback. Bis das abgesichert ist, bleibt der beim Erststart geprüfte Tag gesetzt. Für einen manuellen Rollback einen bekannten funktionierenden Tag in `/opt/starfight/.env` setzen und den Start mit `--wait` wiederholen.
+Der Updater wartet beim Wechsel auf den Healthcheck und stellt bei einem Fehler die vorige gesunde Version wieder her. Für einen manuellen Rollback einen bekannten funktionierenden Tag in `/opt/starfight/.env` setzen und den Start mit `--wait` wiederholen.
 
 ## Grenzen des Containers
 
