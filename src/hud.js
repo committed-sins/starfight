@@ -62,6 +62,14 @@ export class Hud {
       this.lobby();
     });
     $('btnMpStart').addEventListener('click', () => this.launch());
+    // pause menu: button on touch, Esc (releases the mouse) on desktop
+    $('btnPause').addEventListener('click', () => this.g.pause());
+    $('btnResume').addEventListener('click', () => this.g.resume());
+    $('btnQuit').addEventListener('click', () => this.g.quit());
+    document.addEventListener('pointerlockchange', () => {
+      if (!document.pointerLockElement && this.g.state === 'play' && !this.g.input.touchMode) this.g.pause();
+    });
+    fetch('version').then((r) => (r.ok ? r.text() : '')).then((v) => { if (v) $('version').textContent = `Version ${v.trim()}`; }).catch(() => {});
     $('btnMpLeave').addEventListener('click', () => { this.g.leaveRoom(); this.showScreen('start'); });
     this.refreshMenu();
     const sens = $('sens');
@@ -258,7 +266,7 @@ export class Hud {
     const spreadPx = (p.currentSpread() / (g.camera.fov * Math.PI / 180)) * innerHeight;
     e.cross.style.setProperty('--gap', `${Math.max(4, spreadPx)}px`);
     e.cross.classList.toggle('hide', !!p.ads || !p.alive || p.sprinting);
-    e.lockHint.classList.toggle('show', !g.input.touchMode && !document.pointerLockElement && p.alive);
+    e.lockHint.classList.toggle('show', g.state === 'play' && !g.input.touchMode && !document.pointerLockElement && p.alive);
 
     const dh = this.highGround();
     e.elev.classList.toggle('show', dh > 2);

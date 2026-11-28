@@ -76,15 +76,16 @@ Technik: Jedes Gerät simuliert seine eigene Spielfigur und meldet Position, Sch
 | --- | --- | --- |
 | Linker Daumen (linke Bildschirmseite) | WASD / Pfeiltasten | Laufen |
 | Linken Stick ganz nach vorne | Shift | Sprinten (dabei kein Schießen) |
-| Rechts wischen | Maus (wird beim Start gefangen, Esc gibt frei) | Umsehen |
+| Rechts wischen | Maus (wird beim Start gefangen) | Umsehen |
 | Feuer halten (rechts groß oder links klein), dabei wischen | Linksklick | Schießen |
 | Visier (umschalten) | Rechtsklick halten | Über die Visierung zielen |
 | Sprung | Leertaste | Springen |
 | Ducken (umschalten) | C oder Strg | Ducken |
 | Granate halten, loslassen | G halten, loslassen | Granate mit Flugbahnvorschau werfen |
 | Laden | R | Nachladen |
+| „II“ oben links | Esc | Pause: weiterspielen oder Spiel verlassen (im Mehrspieler läuft das Match weiter) |
 
-Die Empfindlichkeit fürs Umsehen und die Lautstärke lassen sich im Startbildschirm einstellen.
+Die Empfindlichkeit fürs Umsehen und die Lautstärke lassen sich im Startbildschirm einstellen. Unten im Startbildschirm steht die laufende Version.
 
 ## Aufbau
 

@@ -13,6 +13,7 @@ COPY --chown=root:root vendor ./vendor
 COPY --chown=root:root tools/serve.mjs ./tools/serve.mjs
 
 ARG VERSION=dev
+ENV STARFIGHT_VERSION=${VERSION}
 LABEL org.opencontainers.image.title="starfight" \
       org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.source="https://github.com/committed-sins/starfight"

@@ -301,7 +301,7 @@ class Game {
         this.lobbyWorld = m.world;
         this.setRoster(m.slots);
         this.hud.lobby();
-        if (m.state === 'play' && this.state !== 'play') { this.loadWorld(m.world); this.beginPlay(true); }
+        if (m.state === 'play' && this.state !== 'play' && this.state !== 'paused') { this.loadWorld(m.world); this.beginPlay(true); }
         break;
       case 'start': this.loadWorld(m.world); this.beginPlay(true); break;
       case 'box': this.boxes.remoteHit(m.i, m.d, this.byId.get(m.id)); break;
@@ -326,7 +326,7 @@ class Game {
         this.score = m.score; this.timeLeft = m.tl;
         this.zone.owner = m.zo; this.zone.progress = m.zp; this.zoneContested = m.zc; this.zoneCapturing = m.zk;
         break;
-      case 'end': if (this.state === 'play') this.endMatch(m.won); break;
+      case 'end': if (this.state === 'play' || this.state === 'paused') this.endMatch(m.won); break;
       case 'full': this.hud.netError('Der Raum ist voll (maximal 6 Spieler).'); this.leaveRoom(); break;
     }
   }
@@ -408,6 +408,36 @@ class Game {
     if (fresh) this.resetMatch();
     this.state = 'play';
     this.hud.showScreen(null);
+  }
+
+  // Pause menu. Alone the world stops; in multiplayer the match keeps running for everyone else.
+  pause() {
+    if (this.state !== 'play') return;
+    this.state = 'paused';
+    this.input.releaseAll();
+    this.combat.hidePreview();
+    document.getElementById('pauseHint').textContent = this.net
+      ? 'Mehrspieler: Das Match läuft weiter, du stehst still.' : 'Das Spiel ist angehalten.';
+    this.hud.showScreen('pause');
+  }
+
+  resume() {
+    if (this.state !== 'paused') return;
+    this.state = 'play';
+    this.input.drain(); this.input.takeLook();
+    this.hud.showScreen(null);
+    if (!this.input.touchMode) this.input.layer.requestPointerLock?.();
+  }
+
+  // leave the match without a result (no tokens) and go back to the main menu
+  quit() {
+    this.state = 'menu';
+    this.combat.hidePreview();
+    this.input.releaseAll();
+    document.exitPointerLock?.();
+    if (this.mode === 'mp') this.leaveRoom();
+    else this.setupSolo();
+    this.hud.showScreen('start');
   }
 
   resize() {
@@ -551,6 +581,7 @@ class Game {
     const p = this.player, inp = this.input;
     const events = inp.drain();
     const look = inp.takeLook();
+    if (this.state === 'paused') { p.move({ x: 0, z: 0 }, dt, this.terrain, this.fighters); p.sprinting = false; p.ads = false; return; }
     if (!p.alive) { this.combat.hidePreview(); return; }
 
     // look, with gentle aim friction near spotted enemies on touch
@@ -687,7 +718,7 @@ class Game {
     r.info.reset();
     r.clear();
     r.render(this.scene, this.camera);
-    if (this.state === 'play' && this.player.alive) {
+    if ((this.state === 'play' || this.state === 'paused') && this.player.alive) {
       r.clearDepth();
       r.render(this.viewModel.scene, this.viewModel.camera);
     }
@@ -706,7 +737,9 @@ class Game {
     this.waveFlag(time);
     if (this.particles) { const u = this.particles.userData.uniforms; u.uTime.value = time; u.uCam.value.copy(this.camera.position); }
 
-    if (this.state === 'play') {
+    if (this.state === 'paused' && !this.net) {
+      // alone: everything stands still behind the pause menu
+    } else if (this.state === 'play' || this.state === 'paused') {
       this.timeLeft -= dt;
       if (this.net) {
         this.netT -= dt; if (this.netT <= 0) { this.netT = 0.05; this.sendStates(); }

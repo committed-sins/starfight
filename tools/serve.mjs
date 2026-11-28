@@ -12,6 +12,9 @@ import { networkInterfaces } from 'node:os';
 import { createHash, randomUUID } from 'node:crypto';
 
 const root = join(import.meta.dirname, '..');
+// shown in the start menu; the container sets STARFIGHT_VERSION to the release tag
+const version = process.env.STARFIGHT_VERSION
+  || JSON.parse(await readFile(join(root, 'package.json'), 'utf8').catch(() => '{}')).version || 'dev';
 const port = Number(process.env.PORT) || 5173;
 const host = process.argv.includes('--host') || process.env.HOST === '0.0.0.0' ? '0.0.0.0' : '127.0.0.1';
 const LIMITS = {
@@ -33,6 +36,7 @@ const server = createServer(async (req, res) => {
   if (path === '' || path.endsWith('/')) path += 'index.html';
   if (path.split(/[/\\]/).includes('..')) { res.writeHead(403).end(); return; }
   if (url.pathname === '/healthz') { res.writeHead(200, { 'content-type': 'text/plain' }).end('ok'); return; }
+  if (url.pathname === '/version') { res.writeHead(200, { 'content-type': 'text/plain', 'cache-control': 'no-cache' }).end(version); return; }
   path = path.replace(/\\/g, '/');
   if (!PUBLIC.test(path)) { res.writeHead(404).end('not found'); return; }
   try {
