@@ -8,6 +8,14 @@ Läuft direkt im Browser, ohne Installation. Am besten im Querformat auf dem Han
 
 ![Starfight in der Ego-Perspektive](screenshots/ego-perspektive.jpg)
 
+## Summary
+
+A browser-based game I’m building with my son as a passion project.
+
+## URL
+
+https://sf.jaedenar.mcm.cx/
+
 ## Selbst gemacht
 
 Starfight ist ein Hobbyprojekt von **Michael und seinem Sohn**. Der Sohn denkt sich aus, was ins Spiel kommt, gemeinsam wird es gebaut und veröffentlicht. Alles im Spiel ist selbst erstellt: Gelände, Texturen, Himmel, Figuren und sogar die Geräusche werden beim Laden vom Programm erzeugt, es gibt keine gekauften oder kopierten Grafiken und Sounds. Gebaut mit [Three.js](https://threejs.org), ohne Spiele-Engine.
