@@ -1,0 +1,26 @@
+name: Wunsch
+description: Eine Idee für Starfight, zum Beispiel eine neue Waffe, Welt oder Spielfunktion
+title: "Wunsch: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: Danke für deine Idee! Je genauer du sie beschreibst, desto eher können wir sie bauen.
+  - type: textarea
+    id: idee
+    attributes:
+      label: Was wünschst du dir?
+      description: Beschreibe deine Idee so, dass man sie sich vorstellen kann.
+      placeholder: "Zum Beispiel: Eine Welt mit Vulkan, wo Lava den Weg versperrt."
+    validations:
+      required: true
+  - type: textarea
+    id: warum
+    attributes:
+      label: Warum wäre das cool?
+      description: Was macht das Spiel dadurch spannender oder besser?
+  - type: textarea
+    id: bilder
+    attributes:
+      label: Bilder oder Skizzen
+      description: Wenn du magst, zieh hier eine Zeichnung oder ein Bild hinein.
