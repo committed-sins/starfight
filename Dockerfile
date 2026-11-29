@@ -16,7 +16,7 @@ ARG VERSION=dev
 ENV STARFIGHT_VERSION=${VERSION}
 LABEL org.opencontainers.image.title="starfight" \
       org.opencontainers.image.version="${VERSION}" \
-      org.opencontainers.image.source="https://github.com/committed-sins/starfight"
+      org.opencontainers.image.source="https://github.com/committed-sins/starfight-dev"
 
 USER node
 EXPOSE 8080
