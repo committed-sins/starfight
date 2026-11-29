@@ -6,11 +6,7 @@
 
 Läuft direkt im Browser, ohne Installation. Am besten im Querformat auf dem Handy, am PC mit Maus und Tastatur.
 
-![Starfight in der Ego-Perspektive](screenshots/ego-perspektive.jpg)
-
-## Summary
-
-A browser-based game I’m building with my son as a passion project.
+![Starfight in der Ego-Perspektive](screenshots/ego-perspektive.jpg
 
 ## URL
 
@@ -53,4 +49,6 @@ Jede neue Version erscheint unter [Releases](../../releases) mit allen Änderung
 
 ---
 
-© Michael Stallinger und Sohn. Alle Rechte vorbehalten.
+© Christian J. Resch & Michael J. Stallinger.
+
+Alle Rechte vorbehalten.
