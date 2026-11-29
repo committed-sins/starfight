@@ -1,50 +1,51 @@
-name: Fehler
-description: Etwas funktioniert nicht so, wie es soll
-title: "Fehler: "
+name: Fehler / Bug
+description: Etwas funktioniert nicht so, wie es soll · Something doesn't work as it should
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
-      value: Danke, dass du den Fehler meldest! Mit diesen Angaben finden wir ihn schneller.
+      value: |
+        Danke, dass du den Fehler meldest! Mit diesen Angaben finden wir ihn schneller. Schreib gern auf Deutsch oder Englisch.
+        Thanks for reporting the bug! These details help us find it faster. German or English, both are fine.
   - type: textarea
     id: was
     attributes:
-      label: Was ist passiert?
-      placeholder: "Zum Beispiel: Nach dem Nachladen kann ich nicht mehr schießen."
+      label: Was ist passiert? / What happened?
+      placeholder: "z. B. / e.g.: Nach dem Nachladen kann ich nicht mehr schießen. / After reloading I can't shoot any more."
     validations:
       required: true
   - type: textarea
     id: schritte
     attributes:
-      label: Wie kommt man dahin?
-      description: Was hast du gemacht, kurz bevor der Fehler kam?
+      label: Wie kommt man dahin? / How do we get there?
+      description: Was hast du gemacht, kurz bevor der Fehler kam? · What did you do right before it happened?
       placeholder: |
-        1. Welt Winter gewählt
-        2. Granate geworfen
+        1. Welt Winter gewählt / picked the winter world
+        2. Granate geworfen / threw a grenade
         3. ...
   - type: textarea
     id: erwartet
     attributes:
-      label: Was hättest du erwartet?
+      label: Was hättest du erwartet? / What did you expect?
   - type: dropdown
     id: geraet
     attributes:
-      label: Gerät
+      label: Gerät / Device
       options:
-        - Handy (Android)
-        - Handy (iPhone)
+        - Handy (Android) / Phone (Android)
+        - Handy (iPhone) / iPhone
         - Tablet
-        - PC oder Laptop
+        - PC oder Laptop / PC or laptop
     validations:
       required: true
   - type: input
     id: browser
     attributes:
-      label: Browser und Spielversion
-      description: Die Version steht unten im Startbildschirm.
-      placeholder: "Zum Beispiel: Chrome, v0.0.6"
+      label: Browser und Spielversion / Browser and game version
+      description: Die Version steht unten im Startbildschirm. · The version is shown at the bottom of the start screen.
+      placeholder: "z. B. / e.g.: Chrome, v0.0.6"
   - type: textarea
     id: bilder
     attributes:
-      label: Screenshot oder Video
-      description: Wenn du hast, zieh es hier hinein.
+      label: Screenshot oder Video / Screenshot or video
+      description: Wenn du hast, zieh es hier hinein. · If you have one, drag it in here.
