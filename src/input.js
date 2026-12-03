@@ -2,7 +2,7 @@
 // Touch: left thumb = dynamic move stick (push fully forward to sprint), right thumb = swipe to look,
 // buttons for fire (also swipe-to-look while held), aim, jump, crouch, grenade, reload.
 // Desktop: WASD + mouse look (pointer lock), LMB fire, RMB aim, Space jump, C/Ctrl crouch,
-// Shift sprint, G grenade (hold), R reload.
+// Shift sprint, G grenade (hold), B nuke (hold), R reload.
 const DEAD = 0.15;
 
 class Stick {
@@ -42,6 +42,7 @@ export class Input {
     this.fireHeld = false; this.firePointer = null;
     this.adsToggle = false; this.mouseAds = false;
     this.grenadeHeld = false;
+    this.nukeHeld = false;
     this.events = [];
     this.sensitivity = Number(localStorage.getItem('sf-sens')) || 1;
     const layer = document.getElementById('touchLayer');
@@ -90,6 +91,7 @@ export class Input {
     btn('btnCrouch', () => this.events.push({ type: 'crouch' }));
     btn('btnReload', () => this.events.push({ type: 'reload' }));
     btn('btnGrenade', () => { this.grenadeHeld = true; }, () => { if (this.grenadeHeld) this.events.push({ type: 'grenade' }); this.grenadeHeld = false; });
+    btn('btnNuke', () => { this.nukeHeld = true; }, () => { if (this.nukeHeld) this.events.push({ type: 'nuke' }); this.nukeHeld = false; });
 
     // --- desktop ---
     addEventListener('keydown', (e) => {
@@ -99,10 +101,12 @@ export class Input {
       if (e.code === 'KeyR') this.events.push({ type: 'reload' });
       if (e.code === 'KeyC' || e.code === 'ControlLeft') this.events.push({ type: 'crouch' });
       if (e.code === 'KeyG' || e.code === 'KeyQ') this.grenadeHeld = true;
+      if (e.code === 'KeyB') this.nukeHeld = true;
     });
     addEventListener('keyup', (e) => {
       this.keys.delete(e.code);
       if ((e.code === 'KeyG' || e.code === 'KeyQ') && this.grenadeHeld) { this.grenadeHeld = false; this.events.push({ type: 'grenade' }); }
+      if (e.code === 'KeyB' && this.nukeHeld) { this.nukeHeld = false; this.events.push({ type: 'nuke' }); }
     });
     layer.addEventListener('mousedown', (e) => {
       this.setTouchMode(false);
@@ -162,5 +166,5 @@ export class Input {
 
   takeLook() { const l = { ...this.look }; this.look.dx = this.look.dy = 0; return l; }
   drain() { const e = this.events; this.events = []; return e; }
-  releaseAll() { this.fireHeld = false; this.grenadeHeld = false; this.adsToggle = false; this.lookPointers.clear(); this.moveStick.end(); }
+  releaseAll() { this.fireHeld = false; this.grenadeHeld = false; this.nukeHeld = false; this.adsToggle = false; this.lookPointers.clear(); this.moveStick.end(); }
 }

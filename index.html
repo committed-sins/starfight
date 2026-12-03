@@ -20,6 +20,8 @@
 <div id="touchLayer"></div>
 
 <div id="hud">
+  <div id="radVignette"></div>
+  <div id="nukeFlash"></div>
   <div id="topbar">
     <div class="team blue"><span id="scoreBlue">0</span></div>
     <div id="center"><div id="timer">5:00</div><div id="zoneStatus">Gipfel: neutral</div></div>
@@ -40,6 +42,7 @@
   <div id="elevation"></div>
   <div id="respawn"></div>
   <div id="vignette"></div>
+  <div id="radWarn"></div>
   <div id="lockHint">Klicken, um weiterzuspielen</div>
 
   <div id="stickMove" class="stick"><div class="knob"></div></div>
@@ -51,8 +54,9 @@
   <div id="btnCrouch" class="btn"><span>Ducken</span></div>
   <div id="btnGrenade" class="btn"><div id="grenadeCd"></div><span>Granate</span></div>
   <div id="btnReload" class="btn small"><span>Laden</span></div>
+  <div id="btnNuke" class="btn"><div id="nukeCharge"></div><span>☢ <b id="nukePct">0</b></span><em>B</em></div>
 
-  <div id="desktopHelp">WASD laufen · Maus umsehen · Linksklick feuern · Rechtsklick Visier · Leertaste springen · C ducken · Shift sprinten · G halten = Granate · R nachladen · Esc Pause</div>
+  <div id="desktopHelp">WASD laufen · Maus umsehen · Linksklick feuern · Rechtsklick Visier · Leertaste springen · C ducken · Shift sprinten · G halten = Granate · B halten = Atombombe · R nachladen · Esc Pause</div>
 </div>
 
 <div id="start" class="screen show">
@@ -82,7 +86,8 @@
     <li><b>Rechter Daumen</b>: wischen zum Umsehen. <b>Feuer</b> halten schießt, du kannst dabei weiter wischen.</li>
     <li><b>Visier</b> zum genauen Zielen, <b>Ducken</b> macht dich kleiner und ruhiger, <b>Sprung</b> über Deckung.</li>
     <li><b>Granate</b> halten zeigt die Flugbahn, loslassen wirft.</li>
-    <li>Am PC: WASD, Maus, Linksklick feuern, Rechtsklick Visier, Leertaste springen, C ducken, Shift sprinten, G Granate, R nachladen.</li>
+    <li><b>Atombombe</b> (Shop, Spezialwaffen): lädt sich im Match durch Abschüsse, Treffer und das Halten des Gipfels auf. Bei 100 % den Knopf ☢ halten (am PC B), zielen, loslassen. Nach 4 Sekunden explodiert sie mit riesigem Radius. Danach bleibt eine Strahlungswolke, die jede Sekunde Schaden macht, auch deinem Team. Nur einmal pro Match.</li>
+    <li>Am PC: WASD, Maus, Linksklick feuern, Rechtsklick Visier, Leertaste springen, C ducken, Shift sprinten, G Granate, B Atombombe, R nachladen.</li>
     <li><b>Pause</b>: Knopf „II“ oben links oder Esc. Dort kannst du weiterspielen oder das Spiel verlassen.</li>
     <li>Geschosse fallen mit der Entfernung. Kopftreffer zählen doppelt. Von oben siehst du weiter.</li>
     <li>Kisten lassen sich zerschießen: Holzkisten brechen schnell, Stahlkisten halten viel aus, rote Fässer explodieren, grüne Versorgungskisten lassen ein Sanitätspaket fallen (Leben, Munition, Granate).</li>

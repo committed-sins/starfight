@@ -60,7 +60,18 @@ Alle Geräusche werden mit der Web Audio API erzeugt, ohne Audiodateien: Schüss
 
 - **Schwierigkeit** (Startbildschirm): Leicht, Normal oder Schwer. Bots streuen stärker als du (Leicht 3,2-fach, Normal 2,2-fach, Schwer 1,4-fach), reagieren verzögert, zielen mit Fehlern, die mit der Entfernung wachsen, und schießen in kurzen Feuerstößen.
 - **Tokens** gibt es nach jedem Match: Sieg 100, Unentschieden 50, Niederlage 25, dazu 5 pro Abschuss. Leicht gibt 75 %, Schwer 150 %, Mehrspieler 120 %. Der Stand wird im Browser gespeichert (localStorage).
-- **Shop**: Waffen (Sturmgewehr, Maschinenpistole, Präzisionsgewehr, Feuerstoßgewehr mit Dreierstößen, Schrotflinte, leichtes MG, Scharfschützengewehr mit Zielfernrohr), Ausrüstung (Schutzweste, leichte Stiefel, Granatgurt, Sanitätsset) und Tarnmuster für die Waffe.
+- **Shop**: Waffen (Sturmgewehr, Maschinenpistole, Präzisionsgewehr, Feuerstoßgewehr mit Dreierstößen, Schrotflinte, leichtes MG, Scharfschützengewehr mit Zielfernrohr), Spezialwaffen (Atombombe, siehe unten), Ausrüstung (Schutzweste, leichte Stiefel, Granatgurt, Sanitätsset) und Tarnmuster für die Waffe.
+
+## Atombombe
+
+Spezialwaffe aus dem Shop (800 Tokens, danach unter *Spezialwaffen* an- und abschaltbar).
+
+- **Aufladen**: Die Bombe startet jedes Match bei 0 % und lädt sich auf: +25 % pro Abschuss, ein wenig pro Treffer und langsam, solange dein Team den Gipfel hält. Der Knopf ☢ zeigt den Stand.
+- **Werfen**: Bei 100 % den Knopf ☢ halten (am PC **B**), der Ring zeigt den Explosionsradius, loslassen wirft. Die Bombe piept 4 Sekunden lang immer schneller, Gegner sehen einen roten Warnring und bekommen eine Warnung – genug Zeit zum Weglaufen.
+- **Explosion**: 14 m Radius mit Lichtblitz, Feuerball, Pilzwolke und Druckwelle. In der Mitte tödlich, nach außen schwächer; hinter Deckung kommt nur rund ein Drittel an. Kisten im Umkreis gehen kaputt. Das eigene Team bleibt verschont, du selbst nicht.
+- **Strahlung**: Danach bleibt 35 Sekunden lang eine grünlich-gelbe Wolke mit Strahlungszeichen (12 m Radius). Wer drin steht, verliert jede Sekunde Leben – auch dein eigenes Team. Der Geigerzähler knackt, je näher du kommst. In den letzten 10 Sekunden wird die Wolke kleiner und schwächer. Auf der Minimap ist sie grün markiert.
+- **Testmodus**: Mit `?test` hinter der Adresse (z. B. `https://sf.jaedenar.mcm.cx/?test`) ist die Atombombe alleine gegen Bots sofort bereit und unbegrenzt, auch ohne Kauf. Dafür gibt es in diesem Modus keine Tokens. Im Mehrspieler ist der Testmodus aus.
+- **Damit nicht alle nur noch Bomben werfen**: hoher Preis, Aufladung durch gutes Spielen, nur **1× pro Match** und pro Team immer nur eine Bombe oder Strahlungswolke gleichzeitig. Auf *Schwer* hat je Team ein Bot ebenfalls eine Atombombe.
 
 ## Mehrspieler
 
@@ -82,6 +93,7 @@ Technik: Jedes Gerät simuliert seine eigene Spielfigur und meldet Position, Sch
 | Sprung | Leertaste | Springen |
 | Ducken (umschalten) | C oder Strg | Ducken |
 | Granate halten, loslassen | G halten, loslassen | Granate mit Flugbahnvorschau werfen |
+| ☢ halten, loslassen | B halten, loslassen | Atombombe werfen (wenn aufgeladen) |
 | Laden | R | Nachladen |
 | „II“ oben links | Esc | Pause: weiterspielen oder Spiel verlassen (im Mehrspieler läuft das Match weiter) |
 
@@ -98,6 +110,7 @@ Die Empfindlichkeit fürs Umsehen und die Lautstärke lassen sich im Startbildsc
 | `src/nav.js` | Navigationsgitter mit steigungsabhängigem A* für die Bots |
 | `src/fighter.js` | Kämpfer: Modell, Bewegung im Gelände, Waffe, Leben |
 | `src/combat.js` | Geschosse, Granaten, Explosionen, Effekte |
+| `src/nuke.js` | Atombombe: Aufladung, Wurf, Pilzwolke, Strahlungszone |
 | `src/destructibles.js` | Zerstörbare Kisten, Fässer, Trümmer, Sanitätspakete |
 | `src/worlds.js` | Welten: Licht, Himmel, Boden, Pflanzen, Wasser, Wetter |
 | `src/audio.js` | Prozeduraler Sound mit Raumklang (Web Audio API) |

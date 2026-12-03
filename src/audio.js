@@ -299,6 +299,38 @@ export class GameAudio {
     }
   }
 
+  // the nuke: a deep, long roar that arrives late from far away (speed of sound)
+  nuke(pos) {
+    const o = this.out(pos, 2.2, { range: 600, dur: 7, important: true, verb: 0.8 });
+    if (!o) return;
+    const { node, t0 } = o;
+    this.noise(node, t0, { type: 'highpass', f: 900, d: 0.12, g: 1 });                                  // crack
+    this.tone(node, t0, { f: 55, f1: 16, a: 0.01, d: 2.6, g: 1.6 });                                    // sub thump
+    this.noise(node, t0, { type: 'lowpass', f: 1800, f1: 90, q: 0.7, a: 0.01, d: 3.2, g: 1.4 });         // blast
+    this.noise(node, t0 + 0.2, { type: 'lowpass', f: 220, f1: 60, a: 0.5, d: 6, g: 1.1, buf: this.brown }); // long rumble
+    for (let k = 0; k < 14; k++) {                                                                      // crackling and debris
+      const t = t0 + 0.4 + Math.random() * 3;
+      this.noise(node, t, { type: 'bandpass', f: 300 + Math.random() * 1600, q: 2, d: 0.05 + Math.random() * 0.1, g: 0.3 });
+    }
+  }
+
+  // armed nuke: a short electronic beep
+  nukeBeep(pos) {
+    const o = this.out(pos, 0.5, { range: 45, dur: 0.12, important: true, verb: 0.1 });
+    if (o) this.tone(o.node, o.t0, { type: 'square', f: 1760, a: 0.003, d: 0.07, g: 0.35 });
+  }
+
+  // Geiger counter click (louder deeper inside the radiation)
+  geiger(level) {
+    const o = this.out(null, 0.12 + level * 0.2, { dur: 0.03, verb: 0 });
+    if (o) this.noise(o.node, o.t0, { type: 'highpass', f: 2500 + Math.random() * 2000, a: 0.0005, d: 0.008, g: 1 });
+  }
+
+  nukeReady() {
+    const o = this.out(null, 0.4, { dur: 1, important: true, verb: 0.3 });
+    if (o) [440, 554, 659, 880].forEach((f, k) => this.tone(o.node, o.t0 + k * 0.1, { type: 'sawtooth', f, a: 0.01, d: 0.35, g: 0.25 }));
+  }
+
   boxBreak(kind, pos) {
     const o = this.out(pos, 0.9, { range: 70, dur: 0.9, important: true, verb: 0.3 });
     if (!o) return;

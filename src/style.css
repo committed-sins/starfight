@@ -105,6 +105,26 @@ body.touch .btn { display: block; }
 #btnFire2 { left: max(22px, env(safe-area-inset-left)); top: 42%; border-color: rgba(255,120,90,.8); background: rgba(120,30,20,.3); }
 #grenadeCd { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: rgba(255,255,255,.25); }
 #btnReload.busy { opacity: .45; }
+/* nuke: only shown when equipped; on desktop as a charge indicator above the ammo */
+#btnNuke { right: calc(max(18px, env(safe-area-inset-right)) + 222px); bottom: calc(max(14px, env(safe-area-inset-bottom)) + 40px);
+  border-color: rgba(200,235,80,.8); font-size: 11px; }
+body:not(.has-nuke) #btnNuke { display: none !important; }
+body.has-nuke:not(.touch) #btnNuke { display: block; pointer-events: none; right: max(18px, env(safe-area-inset-right)); bottom: calc(max(12px, env(safe-area-inset-bottom)) + 44px); width: 52px; height: 52px; line-height: 48px; }
+#btnNuke em { position: absolute; right: 4px; top: 2px; font: 700 9px/1 system-ui; opacity: .7; font-style: normal; }
+body.touch #btnNuke em { display: none; }
+#nukeCharge { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: rgba(200,235,80,.35); }
+#btnNuke.ready { border-color: #dcff4a; color: #eaff8a; box-shadow: 0 0 14px rgba(210,255,70,.75); animation: nukePulse 1s infinite; }
+#btnNuke.ready #nukeCharge { background: rgba(200,235,80,.55); }
+#btnNuke.used, #btnNuke.blocked { opacity: .4; }
+@keyframes nukePulse { 50% { box-shadow: 0 0 4px rgba(210,255,70,.4); } }
+#testBadge { position: absolute; left: 50%; top: calc(max(8px, env(safe-area-inset-top)) + 46px); transform: translateX(-50%); font: 700 10px system-ui;
+  color: #ffe08a; background: rgba(60,40,0,.6); padding: 2px 8px; border-radius: 4px; }
+#radVignette { position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse at center, rgba(190,230,60,.12) 35%, rgba(150,200,30,.75)); }
+#nukeFlash { position: absolute; inset: 0; opacity: 0; background: #fffbe8; }
+#radWarn { position: absolute; left: 50%; top: 18%; transform: translateX(-50%); padding: 6px 14px; border-radius: 8px; white-space: nowrap;
+  background: rgba(30,40,5,.7); color: #e6ff70; font: 800 16px system-ui; text-shadow: 0 1px 3px #000; display: none; }
+#radWarn.show { display: block; }
+#radWarn.bomb { background: rgba(120,20,10,.75); color: #fff0a0; animation: nukePulse .5s infinite; }
 #desktopHelp { position: absolute; bottom: 40px; width: 100%; text-align: center; font-size: 11px; opacity: .55; text-shadow: 0 1px 2px #000; }
 body.touch #desktopHelp { display: none; }
 body.locked #desktopHelp { opacity: 0; transition: opacity 4s 3s; }

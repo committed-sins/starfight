@@ -54,6 +54,12 @@ export const GEAR = {
   medkit: { id: 'medkit', name: 'Sanitätsset', price: 300, desc: 'Leben regeneriert doppelt so schnell.' },
 };
 
+// Special weapons: bought once, then switched on like gear; they charge up during a match.
+export const SPECIAL = {
+  nuke: { id: 'nuke', name: 'Atombombe', price: 800,
+    desc: 'Riesige Explosion mit Druckwelle, danach eine Strahlungswolke, die alle darin verletzt. Lädt sich im Match auf (Abschüsse, Treffer, Gipfel halten), nur 1× pro Match.' },
+};
+
 export const CAMOS = {
   black: { id: 'black', name: 'Schwarz', price: 0, colors: [0x1a1b1d, 0x23221f, 0x5e5442] },
   desert: { id: 'desert', name: 'Wüste', price: 100, colors: [0x6e6048, 0x8a7a5a, 0xb09a72] },
@@ -91,12 +97,12 @@ export class Profile {
       gear: [...this.gear], difficulty: this.difficulty, world: this.world, name: this.name,
     }));
   }
-  price(id) { return (WEAPONS[id] || GEAR[id] || CAMOS[id]).price; }
+  price(id) { return (WEAPONS[id] || GEAR[id] || SPECIAL[id] || CAMOS[id]).price; }
   buy(id) {
     const p = this.price(id);
     if (this.owned.has(id) || this.tokens < p) return false;
     this.tokens -= p; this.owned.add(id);
-    if (GEAR[id]) this.gear.add(id);
+    if (GEAR[id] || SPECIAL[id]) this.gear.add(id);
     this.save();
     return true;
   }
@@ -104,7 +110,7 @@ export class Profile {
     if (!this.owned.has(id)) return;
     if (WEAPONS[id]) this.weapon = id;
     else if (CAMOS[id]) this.camo = id;
-    else if (GEAR[id]) { if (this.gear.has(id)) this.gear.delete(id); else this.gear.add(id); }
+    else if (GEAR[id] || SPECIAL[id]) { if (this.gear.has(id)) this.gear.delete(id); else this.gear.add(id); }
     this.save();
   }
   isEquipped(id) { return this.weapon === id || this.camo === id || this.gear.has(id); }

@@ -15,6 +15,7 @@ import { Net } from './net.js';
 import { WORLDS } from './worlds.js';
 import { Destructibles } from './destructibles.js';
 import { GameAudio } from './audio.js';
+import { Nukes, NUKE } from './nuke.js';
 
 const BOT_NAMES = [['Falke', 'Kobra', 'Adler'], ['Viper', 'Wolf', 'Luchs']];
 
@@ -57,6 +58,7 @@ class Game {
     this.loadWorld(this.profile.world);
 
     this.combat = new Combat(this.scene, this.terrain, this);
+    this.nukes = new Nukes(this);
     this.input = new Input(r.domElement);
     this.viewModel = new ViewModel(this.scene.environment);
     this.muzzleLight = new THREE.PointLight(0xffb060, 0, 8, 2);
@@ -85,6 +87,9 @@ class Game {
     this.frameTimes = [];
     this.adaptT = 0;
     this.debug = new URLSearchParams(location.search).has('debug');
+    // ?test: test mode alone against bots (unlimited nuke, no tokens)
+    this.testMode = new URLSearchParams(location.search).has('test');
+    if (this.testMode) { const t = document.createElement('div'); t.id = 'testBadge'; t.textContent = 'Testmodus: Atombombe unbegrenzt · keine Tokens'; document.getElementById('hud').appendChild(t); }
     if (this.debug) { this.fpsEl = document.createElement('div'); this.fpsEl.id = 'fps'; document.body.appendChild(this.fpsEl); }
     this.combat.prewarm();
 
@@ -144,6 +149,7 @@ class Game {
       for (const n of this.combat.grenades) this.scene.remove(n.mesh);
       this.combat.bullets.length = 0; this.combat.grenades.length = 0;
     }
+    this.nukes?.reset();
     for (const f of this.fighters || []) { const p = this.spawnPoint(f.team); f.spawn(p.x, p.z, this.terrain); }
     for (const b of this.bots || []) b.reset();
     this.hud?.onWorldChange();
@@ -230,9 +236,11 @@ class Game {
 
   // Bot weapons: one per role, the same lineup for both teams so neither side gets an edge.
   // The sniper rifle stays a player weapon: a bot that never misses a scoped shot is no fun.
+  // On "Schwer" the first bot of each team also carries the nuke.
   botLoadouts() {
     const pick = (a) => a[Math.floor(Math.random() * a.length)];
-    return [{ weapon: pick(['rifle', 'burst']) }, { weapon: pick(['smg', 'shotgun']) }, { weapon: pick(['dmr', 'lmg']) }];
+    const nuke = this.profile.difficulty === 'hard' ? ['nuke'] : [];
+    return [{ weapon: pick(['rifle', 'burst']), gear: nuke }, { weapon: pick(['smg', 'shotgun']) }, { weapon: pick(['dmr', 'lmg']) }];
   }
 
   setupSolo() {
@@ -318,6 +326,7 @@ class Game {
         for (const a of m.f) { const f = this.byId.get(a[0]); if (f && !this.isLocal(f)) this.applyState(f, a); }
         break;
       case 'shot': { const f = this.byId.get(m.id); if (f) this.combat.visualShot(f, m.p, m.v, Array.isArray(m.vs) ? m.vs.slice(0, 12) : null); break; }
+      case 'nuke': { const f = this.byId.get(m.id); if (f) this.nukes.spawnBomb(f, new THREE.Vector3(...m.p), new THREE.Vector3(...m.v)); break; }
       case 'nade': { const f = this.byId.get(m.id); if (f) this.combat.spawnGrenade(f, new THREE.Vector3(...m.p), new THREE.Vector3(...m.v)); break; }
       case 'hit': {
         const f = this.byId.get(m.target), from = this.byId.get(m.id);
@@ -398,7 +407,9 @@ class Game {
       f.spawn(p.x, p.z, this.terrain);
       f.kills = f.deaths = 0;
       f.grenadeCooldown = 3;
+      f.nukeCharge = 0; f.nukeUsed = false;
     }
+    this.nukes.reset();
     this.player.aimPitch = -0.05;
     for (const b of this.bots) b.reset();
     this.boxes.reset();
@@ -441,6 +452,7 @@ class Game {
   quit() {
     this.state = 'menu';
     this.combat.hidePreview();
+    this.nukes.reset();
     this.input.releaseAll();
     document.exitPointerLock?.();
     if (this.mode === 'mp') this.leaveRoom();
@@ -495,10 +507,12 @@ class Game {
       // someone else simulates this fighter: report the hit to its owner
       if (from && this.isLocal(from)) {
         this.net.send({ t: 'hit', target: f.id, id: from.id, dmg: amount, head });
+        if (from.team !== f.team) this.nukes.addCharge(from, Math.min(amount, f.hp) * NUKE.chargeDamage);
         if (from.isPlayer) this.hud.hitMarker(head, f.hp - amount <= 0);
       }
       return;
     }
+    if (from && from !== f && from.team !== f.team && this.isLocal(from)) this.nukes.addCharge(from, Math.min(amount, f.hp) * NUKE.chargeDamage);
     f.hp -= amount;
     f.lastDamageAt = time;
     if (f.isPlayer) {
@@ -517,6 +531,7 @@ class Game {
     f.hp = 0; f.alive = false; f.deaths++; f.deathT = 0;
     f.respawnTimer = MATCH.respawn;
     if (from && from !== f) { from.kills++; if (this.isAuthority()) this.score[from.team] += MATCH.killPoints; }
+    if (from && from !== f && from.team !== f.team && this.isLocal(from)) this.nukes.addCharge(from, NUKE.chargeKill);
     this.hud.killFeed(from, f, head);
     if (f.isPlayer) { this.input.releaseAll(); this.killer = from; }
     if (broadcast && this.net) this.net.send({ t: 'death', id: f.id, killer: from?.id, head });
@@ -613,6 +628,12 @@ class Game {
       if (e.type === 'crouch') p.crouch = !p.crouch;
       if (e.type === 'reload') p.startReload();
       if (e.type === 'grenade' && this.combat.throwGrenade(p, 0, 0, this.combat.lookThrowVelocity(p))) this.audio.throw();
+      if (e.type === 'nuke') {
+        if (!this.nukes.throw(p, this.combat.lookThrowVelocity(p, NUKE.throwSpeed))) {
+          const why = this.nukes.blockedReason(p);
+          if (why) this.hud.toast(why);
+        }
+      }
     }
     if (p.sprinting && p.crouch) p.crouch = false;
 
@@ -626,6 +647,7 @@ class Game {
     }
 
     if (inp.grenadeHeld && p.grenadeCooldown <= 0) this.combat.showPreview(p, 0, 0, this.combat.lookThrowVelocity(p));
+    else if (inp.nukeHeld && this.nukes.canThrow(p)) this.combat.showPreview(p, 0, 0, this.combat.lookThrowVelocity(p, NUKE.throwSpeed), NUKE.radius);
     else this.combat.hidePreview();
   }
 
@@ -773,7 +795,11 @@ class Game {
         }
       }
       if (this.isAuthority()) this.updateZone(dt, time); else this.updateZoneVisual();
+      if (this.zone.owner >= 0 && !this.zoneContested) {
+        for (const f of this.fighters) if (f.alive && f.team === this.zone.owner && this.isLocal(f)) this.nukes.addCharge(f, NUKE.chargeZone * dt);
+      }
       this.combat.update(dt, time, this.fighters);
+      this.nukes.update(dt, time);
       this.boxes.update(dt, this.fighters);
       this.updateSounds(dt);
       if (this.isAuthority() && (this.score[0] >= MATCH.winScore || this.score[1] >= MATCH.winScore || this.timeLeft <= 0)) {
@@ -785,6 +811,7 @@ class Game {
       this.viewModel.update(dt, this.player, this.camera.aspect, 58);
     } else {
       this.combat.update(dt, time, this.fighters);
+      this.nukes.update(dt, time);
       this.boxes.update(dt, []);
       this.updateMenuCamera(dt);
     }
@@ -834,7 +861,7 @@ class Game {
     const team = this.player.team;
     const result = won === -1 ? 'draw' : won === team ? 'win' : 'loss';
     const mul = this.mode === 'mp' ? 1.2 : (DIFFICULTY[this.profile.difficulty] || DIFFICULTY.normal).tokenMul;
-    const tokens = this.profile.reward(result, this.player.kills, mul);
+    const tokens = this.testMode && !this.net ? 0 : this.profile.reward(result, this.player.kills, mul);
     this.audio.matchEnd(result);
     this.hud.gameOver(result, tokens);
   }

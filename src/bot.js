@@ -2,6 +2,7 @@
 // reaction time and error, reloading and grenades over cover.
 import * as THREE from 'three';
 import { GRENADE } from './combat.js';
+import { NUKE } from './nuke.js';
 import { angleDiff } from './util.js';
 import { PLAY_LIMIT } from './terrain.js';
 
@@ -122,6 +123,30 @@ export class BotBrain {
       }
     }
 
+    // nuke: throw it at a visible enemy far enough away not to catch ourselves, or at the hill if the enemy holds it
+    const nk = g.nukes;
+    if (nk.canThrow(f) && Math.random() < 0.4) {
+      const z = g.zone;
+      const dz = Math.hypot(z.x - f.pos.x, z.z - f.pos.z);
+      if (best && bestD > NUKE.radius + 4 && bestD < NUKE.maxThrow) nk.throwAt(f, best.pos.x, best.pos.z);
+      else if (z.owner >= 0 && z.owner !== f.team && dz > NUKE.radius + 4 && dz < NUKE.maxThrow) nk.throwAt(f, z.x, z.z);
+      else if (!best && this.lastSeen && time - this.lastSeenAt < 3) {
+        const dl = Math.hypot(this.lastSeen.x - f.pos.x, this.lastSeen.z - f.pos.z);
+        if (dl > NUKE.radius + 4 && dl < NUKE.maxThrow) nk.throwAt(f, this.lastSeen.x, this.lastSeen.z);
+      }
+    }
+
+    // get out of radiation and away from armed bombs, shooting on the way
+    const danger = nk.dangerAt(f.pos.x, f.pos.z, 3);
+    if (danger) {
+      if (this.mode !== 'flee') this.repathIn = 0;
+      this.mode = 'flee';
+      f.crouch = false;
+      f.sprinting = !best;
+      if (this.repathIn <= 0) { this.repathIn = 1; this.setGoal(nk.safeGoal({ x: f.pos.x, z: f.pos.z }, f.pos)); }
+      return;
+    }
+
     // pick mode
     const prevMode = this.mode;
     if (f.hp < 35 && best) this.mode = 'retreat';
@@ -143,6 +168,7 @@ export class BotBrain {
   }
 
   setGoal(goal) {
+    goal = this.game.nukes.safeGoal(goal, this.f.pos); // never walk into radiation
     this.goal = goal;
     const p = this.game.nav.findPath(this.f.pos.x, this.f.pos.z, goal.x, goal.z);
     this.path = p || [];

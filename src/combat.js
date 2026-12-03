@@ -126,26 +126,26 @@ export class Combat {
   }
 
   // 45°-ish lob; accounts for height difference to the target.
-  throwVelocity(thrower, tx, tz) {
+  throwVelocity(thrower, tx, tz, maxThrow = GRENADE.maxThrow, vMax = 17) {
     const dx = tx - thrower.pos.x, dz = tz - thrower.pos.z;
-    const d = Math.max(1, Math.min(GRENADE.maxThrow, Math.hypot(dx, dz)));
+    const d = Math.max(1, Math.min(maxThrow, Math.hypot(dx, dz)));
     const dh = this.t.heightAt(tx, tz) - (thrower.pos.y + 1.6);
     const ang = Math.PI / 4;
     const c = Math.cos(ang), tn = Math.tan(ang);
     const denom = 2 * c * c * (d * tn - dh);
     const v = denom > 0.1 ? Math.sqrt((G * d * d) / denom) : 16;
-    const vh = Math.min(17, v) * c, vy = Math.min(17, v) * Math.sin(ang);
+    const vh = Math.min(vMax, v) * c, vy = Math.min(vMax, v) * Math.sin(ang);
     const n = Math.hypot(dx, dz) || 1;
     return new THREE.Vector3(dx / n * vh, vy, dz / n * vh);
   }
 
   // first-person throw: along the view direction, lobbed slightly upward
-  lookThrowVelocity(f) {
-    const pitch = Math.min(1.2, f.aimPitch + 0.3), sp = 15;
+  lookThrowVelocity(f, sp = 15) {
+    const pitch = Math.min(1.2, f.aimPitch + 0.3);
     return new THREE.Vector3(Math.cos(f.facing) * Math.cos(pitch) * sp, Math.sin(pitch) * sp + 1.5, Math.sin(f.facing) * Math.cos(pitch) * sp);
   }
 
-  showPreview(thrower, tx, tz, vel = null) {
+  showPreview(thrower, tx, tz, vel = null, radius = GRENADE.radius) {
     const v = vel ? vel.clone() : this.throwVelocity(thrower, tx, tz);
     const p = new THREE.Vector3(thrower.pos.x, thrower.pos.y + 1.6, thrower.pos.z);
     const arr = this.preview.geometry.attributes.position.array;
@@ -161,6 +161,7 @@ export class Combat {
     this.preview.computeLineDistances();
     this.preview.visible = true;
     this.previewMarker.visible = true;
+    this.previewMarker.scale.setScalar(radius / GRENADE.radius);
     this.previewMarker.position.set(p.x, this.t.heightAt(p.x, p.z) + 0.15, p.z);
   }
   hidePreview() { this.preview.visible = false; this.previewMarker.visible = false; }
@@ -242,24 +243,7 @@ export class Combat {
     for (let i = this.grenades.length - 1; i >= 0; i--) {
       const g = this.grenades[i];
       g.fuse -= dt;
-      const sub = 4, h = dt / sub;
-      for (let s = 0; s < sub; s++) {
-        g.vel.y -= G * h;
-        const nx = g.pos.x + g.vel.x * h, ny = g.pos.y + g.vel.y * h, nz = g.pos.z + g.vel.z * h;
-        if (this.t.solidAt(nx, ny, nz)) {
-          // bounce: reflect against approximate terrain normal
-          const e = 0.5;
-          const n = new THREE.Vector3(
-            this.t.heightAt(nx - e, nz) - this.t.heightAt(nx + e, nz), 2 * e,
-            this.t.heightAt(nx, nz - e) - this.t.heightAt(nx, nz + e)).normalize();
-          const vn = g.vel.dot(n);
-          if (vn < 0) { g.vel.addScaledVector(n, -1.4 * vn); if (vn < -2) this.game.audio?.bounce(g.pos, -vn); }
-          g.vel.multiplyScalar(0.45);
-          if (ny < this.t.heightAt(nx, nz)) g.pos.y = this.t.heightAt(g.pos.x, g.pos.z) + 0.11;
-        } else {
-          g.pos.set(nx, ny, nz);
-        }
-      }
+      this.stepProjectile(g, dt);
       g.mesh.position.copy(g.pos);
       if (g.fuse <= 0) {
         this.explode(g);
@@ -277,6 +261,29 @@ export class Combat {
       f.m.scale.multiplyScalar(1 + (f.grow - 1) * dt / f.max);
       if (f.vel) f.m.position.addScaledVector(f.vel, dt);
       if (f.life <= 0) { f.m.visible = false; f.m.userData.pool.push(f.m); this.fx.splice(i, 1); }
+    }
+  }
+
+  // Ballistic flight with bounces off the terrain (grenades and the nuke). Sets g.rest once it lies still.
+  stepProjectile(g, dt) {
+    const sub = 4, h = dt / sub;
+    for (let s = 0; s < sub; s++) {
+      g.vel.y -= G * h;
+      const nx = g.pos.x + g.vel.x * h, ny = g.pos.y + g.vel.y * h, nz = g.pos.z + g.vel.z * h;
+      if (this.t.solidAt(nx, ny, nz)) {
+        // bounce: reflect against approximate terrain normal
+        const e = 0.5;
+        const n = new THREE.Vector3(
+          this.t.heightAt(nx - e, nz) - this.t.heightAt(nx + e, nz), 2 * e,
+          this.t.heightAt(nx, nz - e) - this.t.heightAt(nx, nz + e)).normalize();
+        const vn = g.vel.dot(n);
+        if (vn < 0) { g.vel.addScaledVector(n, -1.4 * vn); if (vn < -2) this.game.audio?.bounce(g.pos, -vn); }
+        g.vel.multiplyScalar(0.45);
+        if (ny < this.t.heightAt(nx, nz)) g.pos.y = this.t.heightAt(g.pos.x, g.pos.z) + 0.11;
+        if (g.vel.lengthSq() < 0.5) g.rest = true;
+      } else {
+        g.pos.set(nx, ny, nz);
+      }
     }
   }
 

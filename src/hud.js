@@ -1,7 +1,8 @@
 // HTML overlay: crosshair, scores, health, ammo, kill feed, minimap, damage indicators, menus.
 import { HALF } from './terrain.js';
 import { GRENADE } from './combat.js';
-import { WEAPONS, GEAR, CAMOS, DIFFICULTY } from './loadout.js';
+import { WEAPONS, GEAR, SPECIAL, CAMOS, DIFFICULTY } from './loadout.js';
+import { NUKE } from './nuke.js';
 import { WORLDS } from './worlds.js';
 
 const $ = (id) => document.getElementById(id);
@@ -15,6 +16,8 @@ export class Hud {
       hit: $('hitmarker'), vignette: $('vignette'), elev: $('elevation'), respawn: $('respawn'),
       gCd: $('grenadeCd'), reload: $('btnReload'), cross: $('crosshair'), dmg: $('dmgDirs'),
       ads: $('btnAds'), scope: $('scope'), crouch: $('btnCrouch'), stance: $('stance'), lockHint: $('lockHint'),
+      nuke: $('btnNuke'), nukeCharge: $('nukeCharge'), nukePct: $('nukePct'),
+      radV: $('radVignette'), flash: $('nukeFlash'), radWarn: $('radWarn'),
     };
     this.minimap = $('minimap');
     this.mctx = this.minimap.getContext('2d');
@@ -146,7 +149,7 @@ export class Hud {
       }).join('');
       return `<h3>${title}</h3><div class="cards">${cards}</div>`;
     };
-    list.innerHTML = section('Waffen', WEAPONS, 'weapon') + section('Ausrüstung', GEAR, 'gear') + section('Tarnmuster', CAMOS, 'camo');
+    list.innerHTML = section('Waffen', WEAPONS, 'weapon') + section('Spezialwaffen', SPECIAL, 'gear') + section('Ausrüstung', GEAR, 'gear') + section('Tarnmuster', CAMOS, 'camo');
     list.querySelectorAll('[data-buy]').forEach((b) => b.addEventListener('click', () => {
       if (p.buy(b.dataset.buy)) { if (WEAPONS[b.dataset.buy] || CAMOS[b.dataset.buy]) p.equip(b.dataset.buy); }
       this.afterLoadoutChange();
@@ -261,6 +264,7 @@ export class Hud {
     e.ads.classList.toggle('active', !!p.ads);
     e.crouch.classList.toggle('active', p.crouch);
     e.stance.textContent = p.crouch ? 'geduckt' : p.sprinting ? 'sprintet' : '';
+    this.updateNuke(p);
 
     // crosshair gap reflects the real spread
     const spreadPx = (p.currentSpread() / (g.camera.fov * Math.PI / 180)) * innerHeight;
@@ -279,6 +283,9 @@ export class Hud {
     this.hitT -= dt; if (this.hitT <= 0) e.hit.className = '';
     this.hurtT = Math.max(0, this.hurtT - dt * 0.8);
     e.vignette.style.opacity = Math.max(this.hurtT, p.alive ? Math.max(0, (45 - p.hp) / 60) : 0.5);
+    const nk = g.nukes;
+    e.radV.style.opacity = Math.min(1, nk.exposure * 1.2 + nk.near * 0.15);
+    e.flash.style.opacity = Math.min(1, nk.flash * 1.4);
 
     for (const d of e.dmg.children) {
       const rel = Number(d.dataset.angle) - p.facing; // 0 = straight ahead
@@ -286,6 +293,25 @@ export class Hud {
     }
     this.mapT = (this.mapT || 0) - dt;
     if (this.mapT <= 0) { this.mapT = 1 / 15; this.drawMinimap(); }
+  }
+
+  // nuke button (charge, ready, used) and radiation warnings
+  updateNuke(p) {
+    const e = this.el, nk = this.g.nukes, has = nk.has(p);
+    if (has !== this.hadNuke) { document.body.classList.toggle('has-nuke', has); this.hadNuke = has; }
+    if (has) {
+      const pct = Math.floor((p.nukeCharge || 0) * 100);
+      e.nukeCharge.style.height = `${p.nukeUsed ? 0 : pct}%`;
+      e.nukePct.textContent = p.nukeUsed ? '–' : pct >= 100 ? 'LOS' : pct;
+      e.nuke.classList.toggle('ready', nk.canThrow(p));
+      e.nuke.classList.toggle('used', !!p.nukeUsed);
+      e.nuke.classList.toggle('blocked', !p.nukeUsed && pct >= 100 && nk.teamActive(p.team));
+    }
+    let warn = '', cls = '';
+    if (nk.warn) { warn = `☢ Atombombe! Lauf weg! ${Math.max(0, nk.warn.fuse).toFixed(1)} s`; cls = 'show bomb'; }
+    else if (nk.exposure > 0) { warn = '☢ Strahlung! Raus aus der Wolke!'; cls = 'show'; }
+    if (warn !== this.lastWarn) { e.radWarn.textContent = warn; this.lastWarn = warn; }
+    if (cls !== this.lastWarnCls) { e.radWarn.className = cls; this.lastWarnCls = cls; }
   }
 
   highGround() {
@@ -316,6 +342,19 @@ export class Hud {
     c.strokeStyle = g.zone.owner === p.team ? '#4f8fff' : g.zone.owner >= 0 ? '#ff5f3f' : '#fff';
     c.lineWidth = 2;
     c.beginPath(); c.arc(zx, zy, g.zone.radius * scale, 0, Math.PI * 2); c.stroke();
+    // radiation zones (green) and armed nukes (red)
+    for (const z of g.nukes.zones) {
+      const st = g.nukes.strength(z);
+      if (st <= 0) continue;
+      const [x, y] = toM(z.x, z.z);
+      c.fillStyle = `rgba(190,235,60,${0.4 * st})`;
+      c.beginPath(); c.arc(x, y, g.nukes.zoneRadius(z) * scale, 0, Math.PI * 2); c.fill();
+    }
+    for (const b of g.nukes.bombs) {
+      const [x, y] = toM(b.pos.x, b.pos.z);
+      c.strokeStyle = '#ff3a20'; c.lineWidth = 2;
+      c.beginPath(); c.arc(x, y, NUKE.radius * scale, 0, Math.PI * 2); c.stroke();
+    }
     for (const f of g.fighters) {
       if (!f.alive || f.isPlayer) continue;
       if (f.team !== p.team && !g.canSee(p.team, f)) continue;
