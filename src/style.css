@@ -26,6 +26,14 @@ body.playing #hud { opacity: 1; }
 
 #crosshair { --gap: 6px; position: absolute; left: 50%; top: 50%; width: 0; height: 0; transition: opacity .12s; }
 #crosshair.hide { opacity: 0; }
+/* sniper scope: dark ring around a round view with fine crosshairs */
+#scope { position: absolute; inset: 0; pointer-events: none; display: none;
+  background: radial-gradient(circle at 50% 50%, transparent 0, transparent min(38vh, 38vw), rgba(0,0,0,.55) calc(min(38vh, 38vw) + 1px), #050505 calc(min(38vh, 38vw) + 6px)); }
+#scope.show { display: block; }
+#scope::before, #scope::after, #scope i { content: ''; position: absolute; left: 50%; top: 50%; background: rgba(0,0,0,.85); }
+#scope::before { width: min(76vh, 76vw); height: 1px; transform: translate(-50%, -50%); }
+#scope::after { width: 1px; height: min(76vh, 76vw); transform: translate(-50%, -50%); }
+#scope i { width: 5px; height: 5px; border-radius: 50%; background: rgba(220,40,30,.9); transform: translate(-50%, -50%); }
 #crosshair i { position: absolute; background: rgba(255,255,255,.9); box-shadow: 0 0 2px rgba(0,0,0,.9); }
 #crosshair i:nth-child(1) { width: 2px; height: 9px; left: -1px; bottom: var(--gap); }
 #crosshair i:nth-child(2) { width: 2px; height: 9px; left: -1px; top: var(--gap); }

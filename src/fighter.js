@@ -28,6 +28,7 @@ export class Fighter {
     this.ammo = this.weapon.magazine;
     this.reloadTimer = 0;
     this.fireCooldown = 0;
+    this.burstLeft = 0;   // shots still due in the current burst (burst weapons)
     this.recoil = 0;
     this.grenadeCooldown = 0;
     this.lastDamageAt = -99;
@@ -127,7 +128,7 @@ export class Fighter {
     this.hp = this.maxHp;
     this.alive = true;
     this.ammo = this.weapon.magazine;
-    this.reloadTimer = 0;
+    this.reloadTimer = 0; this.burstLeft = 0;
     this.lastDamageAt = -99;
     this.crouch = false; this.crouchAmt = 0; this.airborne = false; this.vy = 0;
     this.mesh.visible = !this.isPlayer;
@@ -153,7 +154,7 @@ export class Fighter {
       const nx = dir.x / len, nz = dir.z / len;
       const probe = 0.6;
       const grade = (terrain.heightAt(this.pos.x + nx * probe, this.pos.z + nz * probe) - ground) / probe;
-      let speed = SPEED * Math.min(1, len) * (this.gear.has('boots') ? 1.08 : 1);
+      let speed = SPEED * Math.min(1, len) * (this.gear.has('boots') ? 1.08 : 1) * (this.weapon.moveMul ?? 1);
       if (this.sprinting && !this.crouch) speed *= SPRINT;
       if (this.crouch) speed *= CROUCH_SPEED;
       if (!this.airborne) {
@@ -236,6 +237,7 @@ export class Fighter {
   startReload() {
     if (this.reloadTimer > 0 || this.ammo === this.weapon.magazine || !this.alive) return;
     this.reloadTimer = this.weapon.reloadTime;
+    this.burstLeft = 0;
   }
 
   canFire() { return this.alive && this.fireCooldown <= 0 && this.reloadTimer <= 0 && this.ammo > 0 && !this.sprinting; }
@@ -244,7 +246,7 @@ export class Fighter {
     let s = this.weapon.baseSpread + this.weapon.moveSpread * this.moving + this.recoil;
     if (this.airborne) s += this.weapon.airSpread;
     s *= 1 - this.crouchAmt * 0.35;
-    if (this.ads) s *= 0.35;
+    if (this.ads) s *= this.weapon.adsSpread ?? 0.35;
     return s * this.spreadMul;
   }
 

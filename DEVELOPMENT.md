@@ -60,7 +60,7 @@ Alle Geräusche werden mit der Web Audio API erzeugt, ohne Audiodateien: Schüss
 
 - **Schwierigkeit** (Startbildschirm): Leicht, Normal oder Schwer. Bots streuen stärker als du (Leicht 3,2-fach, Normal 2,2-fach, Schwer 1,4-fach), reagieren verzögert, zielen mit Fehlern, die mit der Entfernung wachsen, und schießen in kurzen Feuerstößen.
 - **Tokens** gibt es nach jedem Match: Sieg 100, Unentschieden 50, Niederlage 25, dazu 5 pro Abschuss. Leicht gibt 75 %, Schwer 150 %, Mehrspieler 120 %. Der Stand wird im Browser gespeichert (localStorage).
-- **Shop**: Waffen (Sturmgewehr, Maschinenpistole, Präzisionsgewehr mit Zielfernrohr), Ausrüstung (Schutzweste, leichte Stiefel, Granatgurt, Sanitätsset) und Tarnmuster für die Waffe.
+- **Shop**: Waffen (Sturmgewehr, Maschinenpistole, Präzisionsgewehr, Feuerstoßgewehr mit Dreierstößen, Schrotflinte, leichtes MG, Scharfschützengewehr mit Zielfernrohr), Ausrüstung (Schutzweste, leichte Stiefel, Granatgurt, Sanitätsset) und Tarnmuster für die Waffe.
 
 ## Mehrspieler
 

@@ -58,24 +58,36 @@ export class Combat {
     const tFlight = dist / W.bulletSpeed;
     dir.y += 0.5 * G * tFlight * tFlight;
     dir.normalize();
-    // spread
+    // spread (shotguns add a fixed pellet cone around the aimed direction)
     const s = shooter.currentSpread();
-    const ra = Math.random() * Math.PI * 2, rr = Math.sqrt(Math.random()) * s;
-    const yaw = Math.atan2(dir.z, dir.x) + Math.cos(ra) * rr;
-    const pitch = Math.asin(THREE.MathUtils.clamp(dir.y, -1, 1)) + Math.sin(ra) * rr;
-    dir.set(Math.cos(yaw) * Math.cos(pitch), Math.sin(pitch), Math.sin(yaw) * Math.cos(pitch));
-    if (!shooter.isPlayer) shooter.aimPitch = pitch;
-
-    const mesh = new THREE.Mesh(this.tracerGeo, this.tracerMats[shooter.team]);
-    this.scene.add(mesh);
-    this.bullets.push({ pos: start, vel: dir.multiplyScalar(W.bulletSpeed), owner: shooter, travelled: 0, mesh, w: W, visual: false });
+    const yaw0 = Math.atan2(dir.z, dir.x), pitch0 = Math.asin(THREE.MathUtils.clamp(dir.y, -1, 1));
+    const pellets = W.pellets || 1;
+    const shots = [];
+    for (let k = 0; k < pellets; k++) {
+      const ra = Math.random() * Math.PI * 2, rr = Math.sqrt(Math.random()) * s;
+      const pa = Math.random() * Math.PI * 2, pr = pellets > 1 ? Math.sqrt(Math.random()) * W.pelletSpread : 0;
+      const yaw = yaw0 + Math.cos(ra) * rr + Math.cos(pa) * pr;
+      const pitch = pitch0 + Math.sin(ra) * rr + Math.sin(pa) * pr;
+      const d = new THREE.Vector3(Math.cos(yaw) * Math.cos(pitch), Math.sin(pitch), Math.sin(yaw) * Math.cos(pitch));
+      if (k === 0 && !shooter.isPlayer) shooter.aimPitch = pitch;
+      const mesh = new THREE.Mesh(this.tracerGeo, this.tracerMats[shooter.team]);
+      this.scene.add(mesh);
+      const b = { pos: start.clone(), vel: d.multiplyScalar(W.bulletSpeed), owner: shooter, travelled: 0, mesh, w: W, visual: false };
+      this.bullets.push(b); shots.push(b);
+    }
     shooter.ammo--;
-    shooter.fireCooldown = W.fireInterval;
+    // burst weapons: short gaps inside a burst, a longer pause after it
+    if (W.burst) {
+      if (shooter.burstLeft <= 0) shooter.burstLeft = W.burst;
+      shooter.burstLeft--;
+      shooter.fireCooldown = shooter.burstLeft > 0 && shooter.ammo > 0 ? W.fireInterval : W.burstDelay;
+      if (shooter.ammo === 0) shooter.burstLeft = 0;
+    } else shooter.fireCooldown = W.fireInterval;
     shooter.recoil = Math.min(0.06, shooter.recoil + W.recoil);
     shooter.revealedUntil = time + 1.2;
     if (shooter.ammo === 0) shooter.startReload();
     if (!shooter.isPlayer) this.spawnFx(start.clone(), this.flashMat, 0.09, 0.06, 2.5);
-    this.game.onShot?.(shooter, this.bullets[this.bullets.length - 1]);
+    this.game.onShot?.(shooter, shots);
     return true;
   }
 
@@ -100,11 +112,14 @@ export class Combat {
   }
 
   // A shot fired on another player's device: only a visual tracer, the shooter's device decides hits.
-  visualShot(shooter, p, v) {
-    const mesh = new THREE.Mesh(this.tracerGeo, this.tracerMats[shooter.team]);
-    this.scene.add(mesh);
+  // vs: further pellets of a shotgun blast (velocities only, same start)
+  visualShot(shooter, p, v, vs) {
     const pos = new THREE.Vector3(...p);
-    this.bullets.push({ pos, vel: new THREE.Vector3(...v), owner: shooter, travelled: 0, mesh, w: shooter.weapon, visual: true });
+    for (const vel of [v, ...(vs || [])]) {
+      const mesh = new THREE.Mesh(this.tracerGeo, this.tracerMats[shooter.team]);
+      this.scene.add(mesh);
+      this.bullets.push({ pos: pos.clone(), vel: new THREE.Vector3(...vel), owner: shooter, travelled: 0, mesh, w: shooter.weapon, visual: true });
+    }
     this.spawnFx(pos, this.flashMat, 0.09, 0.06, 2.5);
     this.game.audio?.shot(shooter.weapon.id, pos, false);
     shooter.revealedUntil = this.game.time + 1.2;

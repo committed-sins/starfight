@@ -7,6 +7,10 @@ const GUNS = {
   rifle: { crack: 2600, crackDur: 0.07, body: 1000, bodyDur: 0.22, th0: 150, th1: 45, thDur: 0.14, tail: 0.7, vol: 1 },
   smg: { crack: 3400, crackDur: 0.045, body: 1500, bodyDur: 0.13, th0: 190, th1: 70, thDur: 0.09, tail: 0.4, vol: 0.75 },
   dmr: { crack: 2000, crackDur: 0.1, body: 750, bodyDur: 0.38, th0: 115, th1: 32, thDur: 0.24, tail: 1.2, vol: 1.25 },
+  burst: { crack: 2800, crackDur: 0.06, body: 1100, bodyDur: 0.18, th0: 160, th1: 50, thDur: 0.12, tail: 0.6, vol: 0.95 },
+  shotgun: { crack: 1500, crackDur: 0.09, body: 600, bodyDur: 0.42, th0: 90, th1: 28, thDur: 0.3, tail: 1.1, vol: 1.35, cycle: 'pump' },
+  lmg: { crack: 2300, crackDur: 0.07, body: 900, bodyDur: 0.24, th0: 130, th1: 40, thDur: 0.16, tail: 0.75, vol: 1.05 },
+  sniper: { crack: 1800, crackDur: 0.12, body: 650, bodyDur: 0.5, th0: 100, th1: 26, thDur: 0.3, tail: 1.6, vol: 1.5, cycle: 'bolt' },
 };
 
 export class GameAudio {
@@ -155,6 +159,14 @@ export class GameAudio {
     this.tone(node, t0, { f: W.th0 * j, f1: W.th1, d: W.thDur, g: 0.9 });
     this.noise(node, t0 + 0.02, { type: 'lowpass', f: 600, f1: 200, a: 0.02, d: W.tail, g: 0.22 });
     if (own) this.tone(node, t0, { type: 'square', f: 3200, d: 0.012, g: 0.05 }); // mechanism
+    // manual action after the shot: pump (shotgun) or bolt (sniper rifle)
+    if (W.cycle) {
+      const c0 = t0 + (W.cycle === 'pump' ? 0.32 : 0.5), gap = W.cycle === 'pump' ? 0.16 : 0.3;
+      this.noise(node, c0, { type: 'bandpass', f: W.cycle === 'pump' ? 1200 : 2000, q: 1.5, a: 0.01, d: 0.07, g: 0.45 });
+      this.tone(node, c0, { type: 'triangle', f: 600, d: 0.04, g: 0.25 });
+      this.noise(node, c0 + gap, { type: 'bandpass', f: W.cycle === 'pump' ? 1500 : 2400, q: 1.5, a: 0.01, d: 0.06, g: 0.45 });
+      this.tone(node, c0 + gap, { type: 'triangle', f: 900, d: 0.035, g: 0.3 });
+    }
   }
 
   dryFire() {

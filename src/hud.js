@@ -14,7 +14,7 @@ export class Hud {
       hpFill: $('hpFill'), hpText: $('hpText'), ammo: $('ammo'), ammoMax: $('ammoMax'), feed: $('killfeed'),
       hit: $('hitmarker'), vignette: $('vignette'), elev: $('elevation'), respawn: $('respawn'),
       gCd: $('grenadeCd'), reload: $('btnReload'), cross: $('crosshair'), dmg: $('dmgDirs'),
-      ads: $('btnAds'), crouch: $('btnCrouch'), stance: $('stance'), lockHint: $('lockHint'),
+      ads: $('btnAds'), scope: $('scope'), crouch: $('btnCrouch'), stance: $('stance'), lockHint: $('lockHint'),
     };
     this.minimap = $('minimap');
     this.mctx = this.minimap.getContext('2d');
@@ -137,7 +137,7 @@ export class Hud {
       const cards = Object.values(items).map((it) => {
         const owned = p.owned.has(it.id), eq = p.isEquipped(it.id);
         const swatch = kind === 'camo' ? `<div class="swatch">${it.colors.map((c) => `<i style="background:#${c.toString(16).padStart(6, '0')}"></i>`).join('')}</div>` : '';
-        const stats = kind === 'weapon' ? `<div class="stats">Schaden ${it.damage} · ${Math.round(60 / it.fireInterval)} Schuss/min · Magazin ${it.magazine}</div>` : '';
+        const stats = kind === 'weapon' ? `<div class="stats">${weaponStats(it)}</div>` : '';
         let btn;
         if (!owned) btn = `<button data-buy="${it.id}" ${p.tokens < it.price ? 'disabled' : ''}>Kaufen · ${it.price}</button>`;
         else if (kind === 'gear') btn = `<button data-eq="${it.id}" class="${eq ? 'on' : ''}">${eq ? 'Aktiv' : 'Aktivieren'}</button>`;
@@ -255,7 +255,7 @@ export class Hud {
     e.hpText.textContent = Math.ceil(p.hp);
     e.ammo.textContent = p.reloadTimer > 0 ? '…' : p.ammo;
     e.ammoMax.textContent = p.weapon.magazine;
-    e.ammo.classList.toggle('low', p.ammo <= 5);
+    e.ammo.classList.toggle('low', p.ammo <= Math.min(5, Math.ceil(p.weapon.magazine * 0.2)));
     e.reload.classList.toggle('busy', p.reloadTimer > 0);
     e.gCd.style.height = `${(p.grenadeCooldown / GRENADE.cooldown) * 100}%`;
     e.ads.classList.toggle('active', !!p.ads);
@@ -266,6 +266,7 @@ export class Hud {
     const spreadPx = (p.currentSpread() / (g.camera.fov * Math.PI / 180)) * innerHeight;
     e.cross.style.setProperty('--gap', `${Math.max(4, spreadPx)}px`);
     e.cross.classList.toggle('hide', !!p.ads || !p.alive || p.sprinting);
+    e.scope.classList.toggle('show', !!g.viewModel?.inScope && p.alive);
     e.lockHint.classList.toggle('show', g.state === 'play' && !g.input.touchMode && !document.pointerLockElement && p.alive);
 
     const dh = this.highGround();
@@ -332,3 +333,10 @@ export class Hud {
 }
 
 function escapeHtml(t) { return String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+
+// shop line: damage, rate of fire and magazine (pellets and bursts spelled out)
+function weaponStats(w) {
+  const dmg = w.pellets ? `${w.pellets}×${w.damage}` : w.damage;
+  const rpm = Math.round(60 * (w.burst ? w.burst / ((w.burst - 1) * w.fireInterval + w.burstDelay) : 1 / w.fireInterval));
+  return `Schaden ${dmg} · ${rpm} Schuss/min${w.burst ? ` (${w.burst}er-Stoß)` : ''} · Magazin ${w.magazine}`;
+}

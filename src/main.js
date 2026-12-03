@@ -228,9 +228,16 @@ class Game {
     this.viewModel?.setLoadout(this.player.weapon.id, CAMOS[this.player.camo] || CAMOS.black);
   }
 
+  // Bot weapons: one per role, the same lineup for both teams so neither side gets an edge.
+  // The sniper rifle stays a player weapon: a bot that never misses a scoped shot is no fun.
+  botLoadouts() {
+    const pick = (a) => a[Math.floor(Math.random() * a.length)];
+    return [{ weapon: pick(['rifle', 'burst']) }, { weapon: pick(['smg', 'shotgun']) }, { weapon: pick(['dmr', 'lmg']) }];
+  }
+
   setupSolo() {
     const lo = this.profile.loadout();
-    const botLo = [{ weapon: 'rifle' }, { weapon: 'smg' }, { weapon: 'dmr' }];
+    const botLo = this.botLoadouts();
     const slots = [{ id: 'me', name: this.profile.name || 'Du', team: 0, loadout: lo }];
     for (let t = 0; t < 2; t++) for (let k = 0; k < 3; k++) {
       if (t === 0 && k === 2) continue;
@@ -268,9 +275,10 @@ class Game {
     }
     for (const h of humans) if (h.team < 0) { h.team = count[0] <= count[1] ? 0 : 1; count[h.team]++; }
     const slots = humans.map(({ p, team }) => ({ id: 'p' + p.id, name: p.name, team, owner: p.id, loadout: p.loadout || {} }));
-    const botLo = [{ weapon: 'rifle' }, { weapon: 'smg' }, { weapon: 'dmr' }];
+    const botLo = this.botLoadouts();
     for (let t = 0; t < 2; t++) for (let k = 0; count[t] < 3; k++) {
-      slots.push({ id: `b${t}${k}`, name: BOT_NAMES[t][k], team: t, bot: true, owner: this.net.id, loadout: botLo[k % 3] });
+      const id = `b${t}${k}`, old = prev.find((s) => s.id === id); // keep a bot's weapon while the room changes
+      slots.push({ id, name: BOT_NAMES[t][k], team: t, bot: true, owner: this.net.id, loadout: old?.loadout || botLo[k % 3] });
       count[t]++;
     }
     this.slots = slots;
@@ -309,7 +317,7 @@ class Game {
       case 's':
         for (const a of m.f) { const f = this.byId.get(a[0]); if (f && !this.isLocal(f)) this.applyState(f, a); }
         break;
-      case 'shot': { const f = this.byId.get(m.id); if (f) this.combat.visualShot(f, m.p, m.v); break; }
+      case 'shot': { const f = this.byId.get(m.id); if (f) this.combat.visualShot(f, m.p, m.v, Array.isArray(m.vs) ? m.vs.slice(0, 12) : null); break; }
       case 'nade': { const f = this.byId.get(m.id); if (f) this.combat.spawnGrenade(f, new THREE.Vector3(...m.p), new THREE.Vector3(...m.v)); break; }
       case 'hit': {
         const f = this.byId.get(m.target), from = this.byId.get(m.id);
@@ -514,10 +522,12 @@ class Game {
     if (broadcast && this.net) this.net.send({ t: 'death', id: f.id, killer: from?.id, head });
   }
 
-  onShot(f, bullet) {
-    if (this.net && this.isLocal(f) && bullet) {
+  onShot(f, bullets) {
+    if (this.net && this.isLocal(f) && bullets?.length) {
       const r = (v) => [+v.x.toFixed(2), +v.y.toFixed(2), +v.z.toFixed(2)];
-      this.net.send({ t: 'shot', id: f.id, p: r(bullet.pos), v: r(bullet.vel) });
+      const m = { t: 'shot', id: f.id, p: r(bullets[0].pos), v: r(bullets[0].vel) };
+      if (bullets.length > 1) m.vs = bullets.slice(1).map((b) => r(b.vel));
+      this.net.send(m);
     }
     this.audio.shot(f.weapon.id, f.isPlayer ? null : { x: f.pos.x, y: f.pos.y + 1.4, z: f.pos.z }, f.isPlayer);
     if (f.isPlayer) {
@@ -585,7 +595,7 @@ class Game {
     if (!p.alive) { this.combat.hidePreview(); return; }
 
     // look, with gentle aim friction near spotted enemies on touch
-    let sens = p.ads ? 0.55 : 1;
+    let sens = p.ads ? 0.55 * Math.min(1, p.weapon.adsFov / 22) : 1; // slower look in strong scopes
     if (inp.touchMode && this.enemyNearCrosshair(p, 0.06)) sens *= 0.6;
     p.facing += look.dx * sens;
     p.aimPitch = THREE.MathUtils.clamp(p.aimPitch - look.dy * sens, -1.35, 1.35);
@@ -606,7 +616,7 @@ class Game {
     }
     if (p.sprinting && p.crouch) p.crouch = false;
 
-    if (inp.fireHeld) {
+    if (inp.fireHeld || p.burstLeft > 0) {
       if (p.ammo === 0) { if (p.reloadTimer <= 0 && time - (this.dryT || 0) > 0.3) { this.dryT = time; this.audio.dryFire(); } p.startReload(); }
       const dir = this.viewDir(p);
       const aim = new THREE.Vector3(p.pos.x, p.eyeY, p.pos.z).addScaledVector(dir, 60);

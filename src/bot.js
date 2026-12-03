@@ -163,13 +163,14 @@ export class BotBrain {
   findFightSpot(enemy) {
     const f = this.f, t = this.game.terrain;
     let best = { x: f.pos.x, z: f.pos.z }, bestS = -Infinity;
+    const want = f.weapon.pellets ? 7 : 18; // preferred distance: shotguns close in
     for (let k = 0; k < 10; k++) {
       const a = Math.random() * Math.PI * 2, r = 2 + Math.random() * 6;
       const x = THREE.MathUtils.clamp(f.pos.x + Math.cos(a) * r, -PLAY_LIMIT + 2, PLAY_LIMIT - 2);
       const z = THREE.MathUtils.clamp(f.pos.z + Math.sin(a) * r, -PLAY_LIMIT + 2, PLAY_LIMIT - 2);
       const h = t.heightAt(x, z);
       const d = Math.hypot(enemy.pos.x - x, enemy.pos.z - z);
-      let s = (h - enemy.pos.y) * 0.8 - Math.abs(d - 18) * 0.15 - (t.isWater(x, z) ? 5 : 0);
+      let s = (h - enemy.pos.y) * 0.8 - Math.abs(d - want) * 0.15 - (t.isWater(x, z) ? 5 : 0);
       if (t.lineOfSight(x, h + 1.6, z, enemy.pos.x, enemy.pos.y + enemy.chestH, enemy.pos.z)) s += 3;
       if (s > bestS) { bestS = s; best = { x, z }; }
     }

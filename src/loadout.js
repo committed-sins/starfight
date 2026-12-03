@@ -19,6 +19,32 @@ export const WEAPONS = {
     magazine: 12, fireInterval: 0.32, reloadTime: 2.6, bulletSpeed: 160, damage: 42, headMultiplier: 2.2,
     baseSpread: 0.004, moveSpread: 0.05, airSpread: 0.1, recoil: 0.02, maxRange: 160, adsFov: 22, kick: 2.2,
   },
+  // Optional fields: pellets + pelletSpread (several projectiles per shot), burst + burstDelay
+  // (fixed bursts, the burst finishes on its own), moveMul (walk/sprint speed factor).
+  burst: {
+    id: 'burst', name: 'Feuerstoßgewehr', price: 450,
+    desc: 'Feuert Dreierstöße. Sehr präzise auf mittlere Distanz, braucht gutes Timing.',
+    magazine: 24, fireInterval: 0.06, burst: 3, burstDelay: 0.34, reloadTime: 2.1, bulletSpeed: 120, damage: 17, headMultiplier: 2.0,
+    baseSpread: 0.008, moveSpread: 0.034, airSpread: 0.06, recoil: 0.006, maxRange: 100, adsFov: 40, kick: 0.9,
+  },
+  shotgun: {
+    id: 'shotgun', name: 'Schrotflinte', price: 500,
+    desc: 'Neun Schrotkugeln pro Schuss. Verheerend aus nächster Nähe, nutzlos auf Distanz.',
+    magazine: 6, fireInterval: 0.8, pellets: 9, pelletSpread: 0.05, reloadTime: 3.0, bulletSpeed: 75, damage: 11, headMultiplier: 1.5,
+    baseSpread: 0.006, moveSpread: 0.01, airSpread: 0.03, recoil: 0.01, maxRange: 28, adsFov: 60, kick: 2.6,
+  },
+  lmg: {
+    id: 'lmg', name: 'Leichtes MG', price: 800,
+    desc: '80 Schuss Dauerfeuer zum Niederhalten. Schwer: du bist langsamer und lädst lange nach.',
+    magazine: 80, fireInterval: 0.085, reloadTime: 4.4, bulletSpeed: 115, damage: 15, headMultiplier: 1.8,
+    baseSpread: 0.011, moveSpread: 0.026, airSpread: 0.09, recoil: 0.004, maxRange: 100, adsFov: 44, kick: 0.85, moveMul: 0.88,
+  },
+  sniper: {
+    id: 'sniper', name: 'Scharfschützengewehr', price: 1200,
+    desc: 'Repetierer mit 5 Schuss. Kopftreffer sind tödlich, aus der Hüfte triffst du kaum.',
+    magazine: 5, fireInterval: 1.3, reloadTime: 3.2, bulletSpeed: 220, damage: 80, headMultiplier: 2.5,
+    baseSpread: 0.05, moveSpread: 0.08, airSpread: 0.15, recoil: 0.03, maxRange: 220, adsFov: 13, kick: 3.4, adsSpread: 0.04,
+  },
 };
 
 export const GEAR = {
