@@ -50,6 +50,14 @@ export class Hud {
     const vol = $('vol');
     vol.value = this.g.audio.volume;
     vol.addEventListener('input', () => this.g.audio.setVolume(Number(vol.value)));
+    // music volume: in the main menu and the pause menu, slider all the way left = off
+    const musicSliders = document.querySelectorAll('.musicVol');
+    const showMusic = (v) => {
+      for (const m of musicSliders) m.value = v;
+      for (const t of document.querySelectorAll('.musicOff')) t.style.visibility = v > 0 ? 'hidden' : 'visible';
+    };
+    showMusic(this.g.audio.musicVolume);
+    for (const m of musicSliders) m.addEventListener('input', () => { const v = Number(m.value); this.g.audio.setMusicVolume(v); showMusic(v); });
     // multiplayer
     $('btnMp').addEventListener('click', () => {
       $('mpName').value = this.g.profile.name || '';

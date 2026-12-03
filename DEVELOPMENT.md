@@ -54,7 +54,9 @@ Kisten lassen sich mit Schüssen und Granaten zerstören. Sie splittern, wackeln
 
 ## Sound
 
-Alle Geräusche werden mit der Web Audio API erzeugt, ohne Audiodateien: Schüsse je Waffe, Einschläge (Erde, Stein, Holz, Metall), Treffer- und Abschussbestätigung, Schritte je Untergrund (Gras, Sand, Schnee, Wasser, Eis), Springen und Landen, Nachladen, Granaten, Explosionen, splitternde Kisten, Wind je Welt. Geräusche anderer Spieler kommen aus der richtigen Richtung, werden mit der Entfernung leiser und dumpfer und kommen mit Schallgeschwindigkeit verzögert an. Die Lautstärke lässt sich im Startbildschirm einstellen.
+Alle Geräusche werden mit der Web Audio API erzeugt, ohne Audiodateien: Schüsse je Waffe, Einschläge (Erde, Stein, Holz, Metall), Treffer- und Abschussbestätigung, Schritte je Untergrund (Gras, Sand, Schnee, Wasser, Eis), Springen und Landen, Nachladen, Granaten, Explosionen, splitternde Kisten. Der Wind hat in jeder Welt seinen eigenen Klang: ein Rauschen, das von links und rechts unterschiedlich kommt, Böen, bei starkem Wind ein Pfeifen und Heulen, dazu raschelndes Gras, wehender Sand oder treibender Schnee. Oben auf dem Gipfel weht er stärker als im Tal. Geräusche anderer Spieler kommen aus der richtigen Richtung, werden mit der Entfernung leiser und dumpfer und kommen mit Schallgeschwindigkeit verzögert an.
+
+**Musik**: Die Hintergrundmusik wird ebenfalls live erzeugt. Jede Welt hat ihre eigene Tonart und ihr eigenes Tempo. Im Menü ist sie ruhig, im Match kommen Bass und Schlagzeug dazu, und wenn es zur Sache geht, wird sie schneller und heller. Sie wechselt alle paar Takte ihre Begleitung, damit sie nicht nach Endlosschleife klingt. Lautstärke und Musik (ganz links = aus) lassen sich im Startbildschirm einstellen, die Musik auch im Pausenmenü.
 
 ## Gegner, Tokens und Shop
 
@@ -97,7 +99,7 @@ Technik: Jedes Gerät simuliert seine eigene Spielfigur und meldet Position, Sch
 | Laden | R | Nachladen |
 | „II“ oben links | Esc | Pause: weiterspielen oder Spiel verlassen (im Mehrspieler läuft das Match weiter) |
 
-Die Empfindlichkeit fürs Umsehen und die Lautstärke lassen sich im Startbildschirm einstellen. Unten im Startbildschirm steht die laufende Version.
+Die Empfindlichkeit fürs Umsehen, die Lautstärke und die Musik lassen sich im Startbildschirm einstellen, die Musik auch im Pausenmenü. Unten im Startbildschirm steht die laufende Version.
 
 ## Aufbau
 
@@ -113,7 +115,8 @@ Die Empfindlichkeit fürs Umsehen und die Lautstärke lassen sich im Startbildsc
 | `src/nuke.js` | Atombombe: Aufladung, Wurf, Pilzwolke, Strahlungszone |
 | `src/destructibles.js` | Zerstörbare Kisten, Fässer, Trümmer, Sanitätspakete |
 | `src/worlds.js` | Welten: Licht, Himmel, Boden, Pflanzen, Wasser, Wetter |
-| `src/audio.js` | Prozeduraler Sound mit Raumklang (Web Audio API) |
+| `src/audio.js` | Prozeduraler Sound mit Raumklang und Wind (Web Audio API) |
+| `src/music.js` | Prozedurale Hintergrundmusik (Sequencer, je Welt eigene Tonart) |
 | `src/bot.js` | Bot-KI: Ziele, Höhe und Deckung suchen, Zielen mit Reaktionszeit |
 | `src/input.js` | Virtuelle Joysticks und Knöpfe, Tastatur/Maus |
 | `src/hud.js` | Anzeige, Minimap, Menüs, Shop, Lobby |

@@ -74,6 +74,7 @@
   <div class="sliders">
     <label class="sens">Empfindlichkeit <input id="sens" type="range" min="0.3" max="2.5" step="0.1"></label>
     <label class="sens">Lautstärke <input id="vol" type="range" min="0" max="1" step="0.05"></label>
+    <label class="sens">Musik <input class="musicVol" type="range" min="0" max="1" step="0.05"><span class="musicOff">aus</span></label>
   </div>
   <p class="hint">Am besten im Querformat spielen. Am PC: Maus wird beim Start gefangen, Esc pausiert.</p>
   <p class="hint version" id="version"></p>
@@ -88,7 +89,7 @@
     <li><b>Granate</b> halten zeigt die Flugbahn, loslassen wirft.</li>
     <li><b>Atombombe</b> (Shop, Spezialwaffen): lädt sich im Match durch Abschüsse, Treffer und das Halten des Gipfels auf. Bei 100 % den Knopf ☢ halten (am PC B), zielen, loslassen. Nach 4 Sekunden explodiert sie mit riesigem Radius. Danach bleibt eine Strahlungswolke, die jede Sekunde Schaden macht, auch deinem Team. Nur einmal pro Match.</li>
     <li>Am PC: WASD, Maus, Linksklick feuern, Rechtsklick Visier, Leertaste springen, C ducken, Shift sprinten, G Granate, B Atombombe, R nachladen.</li>
-    <li><b>Pause</b>: Knopf „II“ oben links oder Esc. Dort kannst du weiterspielen oder das Spiel verlassen.</li>
+    <li><b>Pause</b>: Knopf „II“ oben links oder Esc. Dort kannst du weiterspielen, die Musik leiser oder ganz aus stellen oder das Spiel verlassen.</li>
     <li>Geschosse fallen mit der Entfernung. Kopftreffer zählen doppelt. Von oben siehst du weiter.</li>
     <li>Kisten lassen sich zerschießen: Holzkisten brechen schnell, Stahlkisten halten viel aus, rote Fässer explodieren, grüne Versorgungskisten lassen ein Sanitätspaket fallen (Leben, Munition, Granate).</li>
     <li>Haltet den Gipfel für Punkte. 150 Punkte oder die Führung nach 5 Minuten gewinnen. Siege bringen Tokens für den Shop.</li>
@@ -124,6 +125,9 @@
 <div id="pause" class="screen">
   <h2>Pause</h2>
   <p id="pauseHint" class="hint"></p>
+  <div class="sliders">
+    <label class="sens">Musik <input class="musicVol" type="range" min="0" max="1" step="0.05"><span class="musicOff">aus</span></label>
+  </div>
   <div class="row"><button id="btnResume">Weiterspielen</button><button class="secondary" id="btnQuit">Spiel verlassen</button></div>
 </div>
 

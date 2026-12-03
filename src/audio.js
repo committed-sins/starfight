@@ -1,5 +1,7 @@
 // Procedural sound with the Web Audio API: no audio files, everything is synthesised.
 // Sounds of other fighters are placed in space (distance, left/right, muffling, speed of sound).
+import { Music } from './music.js';
+
 const SPEED_OF_SOUND = 340;
 
 const GUNS = {
@@ -13,6 +15,17 @@ const GUNS = {
   sniper: { crack: 1800, crackDur: 0.12, body: 650, bodyDur: 0.5, th0: 100, th1: 26, thDur: 0.3, tail: 1.6, vol: 1.5, cycle: 'bolt' },
 };
 
+// Wind per world. body/rush: filter centres (Hz); base: average wind, gustiness: how much a strong gust adds;
+// whistle: resonances that start singing above whistleFrom; surface: high layer (leaves, sand, snow).
+const WINDS = {
+  meadow: { vol: 0.5, base: 0.42, gustiness: 0.45, gustChance: 0.3, body: 380, rush: 1100,
+    whistle: [610], whistleQ: 18, whistleFrom: 0.7, whistleVol: 0.5, surface: { f: 3800, vol: 0.12 } },
+  desert: { vol: 0.62, base: 0.55, gustiness: 0.55, gustChance: 0.4, body: 460, rush: 1500,
+    whistle: [430, 655], whistleQ: 14, whistleFrom: 0.62, whistleVol: 0.9, surface: { f: 5200, vol: 0.09 } },
+  winter: { vol: 0.62, base: 0.58, gustiness: 0.6, gustChance: 0.45, body: 320, rush: 1900,
+    whistle: [720, 1090], whistleQ: 22, whistleFrom: 0.55, whistleVol: 1.1, surface: { f: 6500, vol: 0.05 } },
+};
+
 export class GameAudio {
   constructor() {
     this.ctx = null;
@@ -23,6 +36,16 @@ export class GameAudio {
     this.ambience = null;
     this.ambienceKind = null;
     this.birdT = 3;
+    this.musicMode = 'menu';
+    this.musicVolume = Number(localStorage.getItem('sf-music') ?? 0.5);
+  }
+
+  // 'menu' (calm) or 'match' (bass and drums); works before unlock() too
+  setMusicMode(mode) { this.musicMode = mode; this.music?.setMode(mode); }
+
+  setMusicVolume(v) {
+    this.musicVolume = v;
+    if (this.music) this.music.setVolume(v); else localStorage.setItem('sf-music', String(v));
   }
 
   // must be called from a user gesture (browsers block audio before that)
@@ -45,6 +68,10 @@ export class GameAudio {
       this.verb.connect(vg).connect(this.master);
       this.white = this.makeNoise(2, 'white');
       this.brown = this.makeNoise(4, 'brown');
+      this.pinkL = this.makeNoise(6, 'pink');
+      this.pinkR = this.makeNoise(6, 'pink');
+      this.music = new Music(this);
+      this.music.setMode(this.musicMode);
       if (this.ambienceKind) this.setAmbience(this.ambienceKind);
     }
     if (this.ctx.state === 'suspended') this.ctx.resume();
@@ -60,10 +87,19 @@ export class GameAudio {
   makeNoise(seconds, kind) {
     const ctx = this.ctx, n = Math.floor(ctx.sampleRate * seconds);
     const buf = ctx.createBuffer(1, n, ctx.sampleRate), d = buf.getChannelData(0);
-    let last = 0;
+    let last = 0, b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
     for (let i = 0; i < n; i++) {
       const w = Math.random() * 2 - 1;
-      if (kind === 'brown') { last = (last + 0.02 * w) / 1.02; d[i] = last * 3.5; } else d[i] = w;
+      if (kind === 'brown') { last = (last + 0.02 * w) / 1.02; d[i] = last * 3.5; } else if (kind === 'pink') {
+        // Paul Kellet's pink noise filter: equal energy per octave, like real wind
+        b0 = 0.99886 * b0 + w * 0.0555179; b1 = 0.99332 * b1 + w * 0.0750759; b2 = 0.969 * b2 + w * 0.153852;
+        b3 = 0.8665 * b3 + w * 0.3104856; b4 = 0.55 * b4 + w * 0.5329522; b5 = -0.7616 * b5 - w * 0.016898;
+        d[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362) * 0.11; b6 = w * 0.115926;
+      } else d[i] = w;
+    }
+    if (kind !== 'white') { // smooth the loop seam
+      const fade = Math.min(n >> 1, 2048);
+      for (let i = 0; i < fade; i++) { const k = i / fade; d[n - fade + i] = d[n - fade + i] * (1 - k) + d[i] * k; }
     }
     return buf;
   }
@@ -158,7 +194,7 @@ export class GameAudio {
     this.noise(node, t0, { type: 'lowpass', f: W.body * j, f1: W.body * 0.4, q: 0.7, d: W.bodyDur, g: 0.9 });
     this.tone(node, t0, { f: W.th0 * j, f1: W.th1, d: W.thDur, g: 0.9 });
     this.noise(node, t0 + 0.02, { type: 'lowpass', f: 600, f1: 200, a: 0.02, d: W.tail, g: 0.22 });
-    if (own) this.tone(node, t0, { type: 'square', f: 3200, d: 0.012, g: 0.05 }); // mechanism
+    if (own) { this.tone(node, t0, { type: 'square', f: 3200, d: 0.012, g: 0.05 }); this.music?.excite(0.04); } // mechanism
     // manual action after the shot: pump (shotgun) or bolt (sniper rifle)
     if (W.cycle) {
       const c0 = t0 + (W.cycle === 'pump' ? 0.32 : 0.5), gap = W.cycle === 'pump' ? 0.16 : 0.3;
@@ -230,6 +266,7 @@ export class GameAudio {
   hurt(amount) {
     const o = this.out(null, Math.min(0.8, 0.25 + amount / 60), { dur: 0.3, important: true, verb: 0 });
     if (!o) return;
+    this.music?.excite(0.2);
     this.noise(o.node, o.t0, { type: 'lowpass', f: 500, d: 0.18, g: 0.8 });
     this.tone(o.node, o.t0, { f: 95, f1: 50, d: 0.22, g: 0.9 });
   }
@@ -303,6 +340,7 @@ export class GameAudio {
   nuke(pos) {
     const o = this.out(pos, 2.2, { range: 600, dur: 7, important: true, verb: 0.8 });
     if (!o) return;
+    this.music?.excite(0.6);
     const { node, t0 } = o;
     this.noise(node, t0, { type: 'highpass', f: 900, d: 0.12, g: 1 });                                  // crack
     this.tone(node, t0, { f: 55, f1: 16, a: 0.01, d: 2.6, g: 1.6 });                                    // sub thump
@@ -371,53 +409,113 @@ export class GameAudio {
   matchEnd(result) {
     const o = this.out(null, 0.45, { dur: 2, important: true, verb: 0.4 });
     if (!o) return;
+    this.music?.duck(2.5);
     const notes = result === 'win' ? [392, 523, 659, 784, 1047] : result === 'draw' ? [440, 440, 523] : [392, 349, 311, 262];
     notes.forEach((f, k) => this.tone(o.node, o.t0 + k * 0.14, { type: 'triangle', f, a: 0.01, d: 0.45, g: 0.5 }));
   }
 
   // ---------------- ambience ----------------
+  // Wind is built from several layers that real wind also has: a low, stereo "body" (air moving past the ears),
+  // a broadband rush that grows faster than the body in gusts, narrow whistles that only sing in strong gusts
+  // (wind over edges and branches), and a surface layer (leaves and grass, blown sand, drifting snow).
+  // A random gust model drives all of it, and the wind gets stronger the higher the listener stands.
   setAmbience(kind) {
     this.ambienceKind = kind;
+    this.music?.setStyle(kind);
     if (!this.ctx) return;
     const ctx = this.ctx, now = ctx.currentTime;
     if (this.ambience) {
       const old = this.ambience;
       old.gain.gain.setTargetAtTime(0.0001, now, 0.4);
-      setTimeout(() => { old.src.stop(); old.gain.disconnect(); }, 2000);
+      setTimeout(() => { for (const s of old.srcs) s.stop(); old.gain.disconnect(); }, 2000);
     }
-    const P = {
-      meadow: { f: 380, q: 0.6, g: 0.16 },
-      desert: { f: 520, q: 1.8, g: 0.24 },
-      winter: { f: 900, q: 0.9, g: 0.2 },
-    }[kind] || { f: 400, q: 0.6, g: 0.15 };
-    const src = ctx.createBufferSource(); src.buffer = this.brown; src.loop = true;
-    const flt = ctx.createBiquadFilter(); flt.type = 'bandpass'; flt.frequency.value = P.f; flt.Q.value = P.q;
+    const P = WINDS[kind] || WINDS.meadow;
     const gain = ctx.createGain(); gain.gain.value = 0.0001;
-    gain.gain.setTargetAtTime(P.g, now, 1);
-    src.connect(flt).connect(gain).connect(this.amb);
-    src.start();
-    this.ambience = { src, flt, gain, P, kind, t: 0 };
+    gain.gain.setTargetAtTime(P.vol, now, 1.2);
+    gain.connect(this.amb);
+    const srcs = [];
+    const loop = (buf) => {
+      const s = ctx.createBufferSource(); s.buffer = buf; s.loop = true;
+      s.start(now, Math.random() * buf.duration); srcs.push(s); return s;
+    };
+    const filter = (type, f, q) => { const n = ctx.createBiquadFilter(); n.type = type; n.frequency.value = f; n.Q.value = q; return n; };
+    const amp = (dest) => { const g = ctx.createGain(); g.gain.value = 0; g.connect(dest); return g; };
+    const panned = (pan) => { const p = ctx.createStereoPanner(); p.pan.value = pan; p.connect(gain); return p; };
+    // body: two uncorrelated pink-noise sources, one per side, each with its own slowly moving lowpass
+    const body = [this.pinkL, this.pinkR].map((buf, k) => {
+      const lp = filter('lowpass', P.body, 0.5), lp2 = filter('lowpass', P.body * 1.6, 0.5), g = amp(panned(k ? 0.7 : -0.7));
+      loop(buf).connect(lp).connect(lp2).connect(g);
+      return { lp, g, w: 0.5 };
+    });
+    // rush: wider band, rises with the square of the gust
+    const rushF = filter('bandpass', P.rush, 0.6), rushG = amp(panned(0));
+    loop(this.pinkL).connect(filter('highpass', 300, 0.5)).connect(rushF).connect(rushG);
+    // whistles: narrow resonances that glide with the gust
+    const whistles = P.whistle.map((f, k) => {
+      const bp = filter('bandpass', f, P.whistleQ), bp2 = filter('bandpass', f, P.whistleQ), g = amp(panned(k ? 0.45 : -0.35));
+      loop(k ? this.pinkR : this.pinkL).connect(bp).connect(bp2).connect(g);
+      return { f, bp, bp2, g, wob: Math.random() * 10 };
+    });
+    // surface: leaves/grass, blown sand or snow; flutters fast
+    let surf = null;
+    if (P.surface) {
+      const hp = filter('highpass', P.surface.f, 0.7), pk = filter('peaking', P.surface.f * 1.6, 1); pk.gain.value = 4;
+      const g = amp(panned(0.2));
+      loop(this.white).connect(hp).connect(pk).connect(g);
+      surf = { g };
+    }
+    this.ambience = { kind, P, gain, srcs, body, rushF, rushG, whistles, surf, t: 0, acc: 0, gust: P.base, target: P.base, nextGust: 2, turb: 0 };
   }
 
   update(dt) {
     if (!this.ready || !this.ambience) return;
-    const a = this.ambience, now = this.ctx.currentTime;
-    a.t += dt;
-    // gusts: slow, irregular changes of loudness and pitch
-    const gust = 0.6 + 0.4 * Math.sin(a.t * 0.23) * Math.sin(a.t * 0.71 + 1.3);
-    a.gain.gain.setTargetAtTime(a.P.g * (0.5 + gust * 0.8), now, 0.5);
-    a.flt.frequency.setTargetAtTime(a.P.f * (0.75 + gust * 0.6), now, 0.6);
-    if (a.kind === 'meadow') {
-      this.birdT -= dt;
-      if (this.birdT <= 0) {
-        this.birdT = 3 + Math.random() * 7;
-        const ang = Math.random() * Math.PI * 2, d = 20 + Math.random() * 40;
-        const o = this.out({ x: this.lx + Math.cos(ang) * d, y: this.ly + 6, z: this.lz + Math.sin(ang) * d }, 0.5, { dur: 1, verb: 0.3 });
-        if (o) {
-          const base = 2600 + Math.random() * 1400, n = 2 + Math.floor(Math.random() * 4);
-          for (let k = 0; k < n; k++) this.tone(o.node, o.t0 + k * 0.13, { f: base * (1 + (k % 2) * 0.15), f1: base * 1.35, a: 0.01, d: 0.07, g: 0.3 });
-        }
-      }
+    const a = this.ambience, P = a.P;
+    a.t += dt; a.acc += dt;
+    this.updateBirds(dt);
+    // gust model: a slowly wandering target, sometimes a strong gust, plus fast turbulence on top
+    a.nextGust -= dt;
+    if (a.nextGust <= 0) {
+      const strong = Math.random() < P.gustChance;
+      a.target = strong ? P.base + P.gustiness * (0.7 + Math.random() * 0.5) : P.base * (0.45 + Math.random() * 0.8);
+      a.nextGust = strong ? 2 + Math.random() * 3 : 3 + Math.random() * 6;
+    }
+    a.gust += (a.target - a.gust) * Math.min(1, dt * (a.target > a.gust ? 0.9 : 0.35)); // gusts rise faster than they fade
+    a.turb += (Math.random() * 2 - 1) * dt * 3 - a.turb * dt * 2;
+    if (a.acc < 0.05) return; // automation at 20 Hz is plenty and cheap
+    a.acc = 0;
+    const now = this.ctx.currentTime;
+    const height = 1 + Math.max(0, Math.min(1, (this.ly - 4) / 14)) * 0.45; // more wind up on the hill
+    const w = Math.max(0.05, (a.gust + a.turb * 0.15) * height);
+    for (const [k, b] of a.body.entries()) {
+      // each ear gets a slightly different gust, so the wind moves around the head
+      b.w += (w * (0.8 + 0.4 * Math.sin(a.t * (0.31 + k * 0.17) + k * 2)) - b.w) * 0.15;
+      b.g.gain.setTargetAtTime(0.55 * b.w, now, 0.15);
+      b.lp.frequency.setTargetAtTime(P.body * (0.55 + b.w * 0.9), now, 0.2);
+    }
+    a.rushG.gain.setTargetAtTime(0.5 * w * w, now, 0.12);
+    a.rushF.frequency.setTargetAtTime(P.rush * (0.6 + w * 0.7), now, 0.25);
+    const ws = Math.max(0, w - P.whistleFrom);
+    for (const x of a.whistles) {
+      const f = x.f * (0.8 + w * 0.35 + 0.04 * Math.sin(a.t * 1.7 + x.wob));
+      x.bp.frequency.setTargetAtTime(f, now, 0.15); x.bp2.frequency.setTargetAtTime(f, now, 0.15);
+      x.g.gain.setTargetAtTime(P.whistleVol * ws * ws * (0.6 + 0.4 * Math.sin(a.t * 0.9 + x.wob)), now, 0.3);
+    }
+    if (a.surf) {
+      const flutter = 0.55 + Math.random() * 0.45;
+      a.surf.g.gain.setTargetAtTime(P.surface.vol * Math.max(0, w - 0.15) * flutter, now, 0.04);
+    }
+  }
+
+  updateBirds(dt) {
+    if (this.ambience.kind !== 'meadow') return;
+    this.birdT -= dt;
+    if (this.birdT > 0) return;
+    this.birdT = 3 + Math.random() * 7;
+    const ang = Math.random() * Math.PI * 2, d = 20 + Math.random() * 40;
+    const o = this.out({ x: this.lx + Math.cos(ang) * d, y: this.ly + 6, z: this.lz + Math.sin(ang) * d }, 0.5, { dur: 1, verb: 0.3 });
+    if (o) {
+      const base = 2600 + Math.random() * 1400, n = 2 + Math.floor(Math.random() * 4);
+      for (let k = 0; k < n; k++) this.tone(o.node, o.t0 + k * 0.13, { f: base * (1 + (k % 2) * 0.15), f1: base * 1.35, a: 0.01, d: 0.07, g: 0.3 });
     }
   }
 }

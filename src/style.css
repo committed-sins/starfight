@@ -202,6 +202,7 @@ body.ready #btnStart { opacity: 1; pointer-events: auto; }
 .seg.worldSel.locked button.on { opacity: 1; }
 .sliders { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; }
 .sliders .sens input { width: 130px; }
+.musicOff { font-size: 11px; opacity: .7; width: 22px; text-align: left; }
 #toast { position: fixed; left: 50%; top: 22%; transform: translate(-50%, -6px); background: rgba(40,70,40,.85); color: #eaffe6; font: 700 15px system-ui;
   padding: 8px 16px; border-radius: 8px; opacity: 0; transition: opacity .2s, transform .2s; pointer-events: none; z-index: 30; text-shadow: 0 1px 2px #000; }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }

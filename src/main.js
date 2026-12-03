@@ -268,7 +268,7 @@ class Game {
     if (this.net) { const n = this.net; this.net = null; n.close(); }
     this.mode = 'solo';
     this.slots = null;
-    if (this.state === 'play') this.state = 'menu';
+    if (this.state === 'play') { this.state = 'menu'; this.audio.setMusicMode('menu'); }
     this.setupSolo();
   }
 
@@ -426,6 +426,7 @@ class Game {
   beginPlay(fresh) {
     if (fresh) this.resetMatch();
     this.state = 'play';
+    this.audio.setMusicMode('match');
     this.hud.showScreen(null);
   }
 
@@ -433,6 +434,7 @@ class Game {
   pause() {
     if (this.state !== 'play') return;
     this.state = 'paused';
+    this.audio.setMusicMode('menu');
     this.input.releaseAll();
     this.combat.hidePreview();
     document.getElementById('pauseHint').textContent = this.net
@@ -443,6 +445,7 @@ class Game {
   resume() {
     if (this.state !== 'paused') return;
     this.state = 'play';
+    this.audio.setMusicMode('match');
     this.input.drain(); this.input.takeLook();
     this.hud.showScreen(null);
     if (!this.input.touchMode) this.input.layer.requestPointerLock?.();
@@ -451,6 +454,7 @@ class Game {
   // leave the match without a result (no tokens) and go back to the main menu
   quit() {
     this.state = 'menu';
+    this.audio.setMusicMode('menu');
     this.combat.hidePreview();
     this.nukes.reset();
     this.input.releaseAll();
@@ -855,6 +859,7 @@ class Game {
 
   endMatch(won) {
     this.state = 'over';
+    this.audio.setMusicMode('menu');
     this.combat.hidePreview();
     this.input.releaseAll();
     document.exitPointerLock?.();
