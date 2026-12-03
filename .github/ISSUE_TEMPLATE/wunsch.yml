@@ -1,26 +1,27 @@
-name: Wunsch
-description: Eine Idee für Starfight, zum Beispiel eine neue Waffe, Welt oder Spielfunktion
-title: "Wunsch: "
+name: Wunsch / Idea
+description: Eine Idee für Starfight · An idea for Starfight (new weapon, world, feature …)
 labels: ["enhancement"]
 body:
   - type: markdown
     attributes:
-      value: Danke für deine Idee! Je genauer du sie beschreibst, desto eher können wir sie bauen.
+      value: |
+        Danke für deine Idee! Je genauer du sie beschreibst, desto eher können wir sie bauen. Schreib gern auf Deutsch oder Englisch.
+        Thanks for your idea! The more detail, the sooner we can build it. German or English, both are fine.
   - type: textarea
     id: idee
     attributes:
-      label: Was wünschst du dir?
-      description: Beschreibe deine Idee so, dass man sie sich vorstellen kann.
-      placeholder: "Zum Beispiel: Eine Welt mit Vulkan, wo Lava den Weg versperrt."
+      label: Was wünschst du dir? / What would you like?
+      description: Beschreibe deine Idee so, dass man sie sich vorstellen kann. · Describe it so we can picture it.
+      placeholder: "z. B. / e.g.: Eine Welt mit Vulkan, wo Lava den Weg versperrt. / A volcano world where lava blocks the way."
     validations:
       required: true
   - type: textarea
     id: warum
     attributes:
-      label: Warum wäre das cool?
-      description: Was macht das Spiel dadurch spannender oder besser?
+      label: Warum wäre das cool? / Why would it be cool?
+      description: Was macht das Spiel dadurch spannender oder besser? · What would make the game more exciting or better?
   - type: textarea
     id: bilder
     attributes:
-      label: Bilder oder Skizzen
-      description: Wenn du magst, zieh hier eine Zeichnung oder ein Bild hinein.
+      label: Bilder oder Skizzen / Pictures or sketches
+      description: Wenn du magst, zieh hier eine Zeichnung oder ein Bild hinein. · Drag a drawing or picture in here if you like.
