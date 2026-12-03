@@ -62,6 +62,79 @@ function canvasTexture(size, paint, { srgb = true, repeat = true } = {}) {
 function smoothstep01(t) { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t); }
 function octaves(seed, periods) { return periods.map((p, k) => new TileNoise(seed + k * 17, p)); }
 
+// Tileable Voronoi cells on the unit square: distance to the nearest and second nearest
+// feature point plus the id of the nearest cell (for per-slab tint and height).
+function tileCells(seed, P, Q = P) {
+  const r = mulberry32(seed), pts = new Float32Array(P * Q * 2);
+  for (let i = 0; i < pts.length; i++) pts[i] = r();
+  return (u, v) => {
+    const x = u * P, y = v * Q, ci = Math.floor(x), cj = Math.floor(y);
+    let f1 = 9, f2 = 9, id = 0;
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+      const i = ci + di, j = cj + dj, wi = ((i % P) + P) % P, wj = ((j % Q) + Q) % Q, k = (wj * P + wi) * 2;
+      const dx = i + pts[k] - x, dy = j + pts[k + 1] - y, d = Math.sqrt(dx * dx + dy * dy);
+      if (d < f1) { f2 = f1; f1 = d; id = wj * P + wi; } else if (d < f2) f2 = d;
+    }
+    return [f1, f2, id];
+  };
+}
+
+// Fractured rock: slabs separated by cracks, finer fissures, faint strata, mineral grain
+// and (outside the desert) a little lichen. Returns colour + a normal map from the same heights.
+function rockTextures(G, rockN) {
+  const S = QUALITY.level >= 2 ? 512 : 256;
+  // slabs are wider than tall (bedding planes); only some cell borders become open cracks
+  const big = tileCells(131, 4, 7), small = tileCells(137, 11, 16);
+  const r = mulberry32(141), slab = Float32Array.from({ length: 28 }, () => r()), chip = Float32Array.from({ length: 176 }, () => r());
+  const H = new Float32Array(S * S), A = new Float32Array(S * S), L = new Float32Array(S * S);
+  const lichen = G.grass.blades ? 1 : G.grass.sparkle ? 0.4 : 0;
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const u = x / S, v = y / S, i = y * S + x;
+    const n = fbm(rockN, x, y, S);
+    const wu = (rockN[1].sample(u * 8, v * 8) - 0.5) * 0.09 + (rockN[3].sample(u * 32, v * 32) - 0.5) * 0.012;
+    const wv = (rockN[2].sample(u * 16 + 5, v * 16) - 0.5) * 0.07 + (rockN[4].sample(u * 64, v * 64 + 9) - 0.5) * 0.008;
+    const [b1, b2, bid] = big(u + wu, v + wv);
+    const [s1, s2, sid] = small(u + wu * 1.4, v + wv);
+    const open = smoothstep01((rockN[1].sample(u * 8 + 3, v * 8 + 1) - 0.38) / 0.12); // which borders are open cracks
+    const width = 0.025 + rockN[3].sample(u * 32, v * 32) * 0.05;
+    const crack = 1 - (1 - smoothstep01((b2 - b1) / width)) * open;      // 0 inside a crack
+    const fissure = 1 - (1 - smoothstep01((s2 - s1) / 0.02)) * smoothstep01((rockN[2].sample(u * 16, v * 16 + 3) - 0.45) / 0.1) * 0.6;
+    const strata = Math.sin((v * 26 + n * 4 + wu * 20) * Math.PI) * 0.5 + 0.5;
+    const grain = r();
+    // height: slightly tilted slabs, rounded towards their borders, cut by cracks and fissures
+    const ku = (bid % 3) - 1, kv = ((bid >> 2) % 3) - 1; // each slab tilts its own way (tileable)
+    const slabH = 0.55 + slab[bid] * 0.25 + Math.sin(2 * Math.PI * (u * ku + v * kv) + slab[bid] * 6) * 0.08;
+    const edge = 0.5 + 0.5 * smoothstep01((b2 - b1) / 0.12);
+    H[i] = (slabH * (open * edge + (1 - open)) + n * 0.7) * (0.25 + 0.75 * crack) * (0.8 + 0.2 * fissure) + grain * 0.03 + strata * 0.05;
+    // albedo brightness 0..1
+    let a = 0.4 + (n - 0.5) * 0.55 + (slab[bid] - 0.5) * 0.12 + (chip[sid] - 0.5) * 0.05 + (strata - 0.5) * 0.07;
+    a *= 0.35 + 0.65 * crack;                                  // dark cracks
+    a *= 0.6 + 0.4 * fissure;
+    if (grain > 0.985) a += 0.2; else if (grain < 0.02) a -= 0.1; // quartz / dark mineral grains
+    A[i] = a;
+    const lp = rockN[3].sample(u * 32, v * 32) * 0.45 + rockN[1].sample(u * 8, v * 8) * 0.55;
+    L[i] = lichen * smoothstep01((lp - 0.66) / 0.06) * crack * (0.5 + 0.5 * rockN[5].sample(u * 128, v * 128));
+  }
+  const rock = canvasTexture(S, (d, s) => {
+    for (let i = 0; i < s * s; i++) {
+      const a = Math.max(0.05, A[i]) * 255 * 0.92, k = i * 4, l = L[i];
+      // lichen: pale yellow-green crust in Grünland, grey-blue in Winter
+      const lc = G.grass.sparkle ? [170, 180, 182] : [128, 132, 86];
+      for (let c = 0; c < 3; c++) d[k + c] = Math.min(255, a * G.rock[c] * (1 - l) + lc[c] * (0.55 + A[i] * 0.5) * l);
+      d[k + 3] = 255;
+    }
+  });
+  const rockNormal = canvasTexture(S, (d, s) => {
+    const h = (x, y) => H[((y + s) % s) * s + ((x + s) % s)], strength = s / 64;
+    for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
+      const dx = (h(x + 1, y) - h(x - 1, y)) * strength, dy = (h(x, y + 1) - h(x, y - 1)) * strength;
+      const l = Math.hypot(dx, dy, 1), k = (y * s + x) * 4;
+      d[k] = (-dx / l * 0.5 + 0.5) * 255; d[k + 1] = (dy / l * 0.5 + 0.5) * 255; d[k + 2] = (1 / l * 0.5 + 0.5) * 255; d[k + 3] = 255;
+    }
+  }, { srgb: false });
+  return { rock, rockNormal };
+}
+
 export function makeTextures(world) {
   const S = 256;
   const G = world.ground;
@@ -93,15 +166,7 @@ export function makeTextures(world) {
     }
   });
 
-  const rock = canvasTexture(S, (d, s) => {
-    for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
-      const n = fbm(rockN, x, y, s), k = (y * s + x) * 4;
-      const ridge = 1 - Math.abs(rockN[2].sample(x / s * 16, y / s * 16) * 2 - 1);
-      const crack = 1 - smoothstep01((ridge - 0.9) / 0.08) * 0.35;
-      const v = (62 + n * 80) * crack;
-      d[k] = v * G.rock[0]; d[k + 1] = v * G.rock[1]; d[k + 2] = v * G.rock[2]; d[k + 3] = 255;
-    }
-  });
+  const { rock, rockNormal } = rockTextures(world.ground, rockN);
 
   const dirt = canvasTexture(S, (d, s) => {
     for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
@@ -207,7 +272,7 @@ export function makeTextures(world) {
     }
   });
 
-  return { grass, rock, dirt, sand, wood, concrete, bark, waterNormal, metal, barrel, supply };
+  return { snowCaps: !!G.grass.sparkle, grass, rock, rockNormal, dirt, sand, wood, concrete, bark, waterNormal, metal, barrel, supply };
 }
 
 // ---------- sky + lighting ----------
@@ -236,16 +301,77 @@ export function setupSky(scene, renderer, sunDir, opts = { turbidity: 2.5, rayle
   return { sky, env };
 }
 
+// ---------- rock shading (shared by terrain cliffs and boulders) ----------
+// World-space triplanar colour + normal map, so rock never stretches on steep faces.
+const ROCK_GLSL = `
+uniform sampler2D tRock, tRockN;
+vec3 rockBlend(vec3 n) { vec3 b = pow(abs(n), vec3(4.0)); return b / (b.x + b.y + b.z); }
+vec3 rockTri(vec3 p, vec3 b, float s) {
+  return texture2D(tRock, p.zy * s).rgb * b.x + texture2D(tRock, p.xz * s).rgb * b.y + texture2D(tRock, p.xy * s).rgb * b.z;
+}
+vec3 rockColor(vec3 p, vec3 n, float s) {
+  vec3 b = rockBlend(n);
+  vec3 c = rockTri(p, b, s);
+#ifdef ROCK_HQ
+  c = mix(c, rockTri(p + 17.3, b, s * 0.37), 0.35); // second scale hides tiling on big cliffs
+#endif
+  return c;
+}
+vec3 rockNormal(vec3 p, vec3 n, float s) {
+  vec3 b = rockBlend(n);
+  vec3 tx = texture2D(tRockN, p.zy * s).xyz * 2.0 - 1.0;
+  vec3 ty = texture2D(tRockN, p.xz * s).xyz * 2.0 - 1.0;
+  vec3 tz = texture2D(tRockN, p.xy * s).xyz * 2.0 - 1.0;
+  tx = vec3(tx.xy + n.zy, abs(tx.z) * n.x); // whiteout blend per projection
+  ty = vec3(ty.xy + n.xz, abs(ty.z) * n.y);
+  tz = vec3(tz.xy + n.xy, abs(tz.z) * n.z);
+  return normalize(tx.zyx * b.x + ty.xzy * b.y + tz.xyz * b.z);
+}
+// add the world-space detail normal to the view-space shading normal
+#define ROCK_BUMP(wn, amount) normal = normalize(normal + (viewMatrix * vec4((rockNormal(vWPos, wn, ROCK_SCALE) - wn) * (amount), 0.0)).xyz);
+`;
+const rockDefines = (scale) => ({ ROCK_SCALE: scale.toFixed(3), ...(QUALITY.level >= 2 ? { ROCK_HQ: '' } : {}) });
+
+// Boulders: instanced, vertex colours carry baked ambient occlusion.
+export function rockMaterial(tex) {
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0 });
+  mat.defines = rockDefines(0.42);
+  if (tex.snowCaps) mat.defines.ROCK_SNOW = '';
+  mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, { tRock: { value: tex.rock }, tRockN: { value: tex.rockNormal } });
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;\nvarying vec3 vWNrm;')
+      .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>
+        vec4 rwp = vec4(transformed, 1.0);
+        #ifdef USE_INSTANCING
+        rwp = instanceMatrix * rwp;
+        #endif
+        vWPos = (modelMatrix * rwp).xyz;
+        vWNrm = inverseTransformDirection(transformedNormal, viewMatrix);`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;\nvarying vec3 vWNrm;' + ROCK_GLSL)
+      .replace('#include <map_fragment>', `vec3 rwn = normalize(vWNrm);
+        diffuseColor.rgb *= rockColor(vWPos, rwn, ROCK_SCALE) * 1.15;
+        #ifdef ROCK_SNOW
+        float snowK = smoothstep(0.5, 0.75, rwn.y + (texture2D(tRock, vWPos.xz * 0.9).g - 0.35) * 0.6);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.9, 0.95), snowK);
+        #endif`)
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nROCK_BUMP(rwn, 1.0)');
+  };
+  return mat;
+}
+
 // ---------- terrain material ----------
 export function terrainMaterial(tex) {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 });
+  mat.defines = rockDefines(0.16);
   mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { tGrass: { value: tex.grass }, tRock: { value: tex.rock }, tDirt: { value: tex.dirt }, tSand: { value: tex.sand } });
+    Object.assign(sh.uniforms, { tGrass: { value: tex.grass }, tRock: { value: tex.rock }, tRockN: { value: tex.rockNormal }, tDirt: { value: tex.dirt }, tSand: { value: tex.sand } });
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec4 splat;\nvarying vec4 vSplat;\nvarying vec3 vWPos;\nvarying vec3 vWNrm;')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvSplat = splat;\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvWNrm = normalize(mat3(modelMatrix) * objectNormal);');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D tGrass, tRock, tDirt, tSand;\nvarying vec4 vSplat;\nvarying vec3 vWPos;\nvarying vec3 vWNrm;')
+      .replace('#include <common>', '#include <common>\nuniform sampler2D tGrass, tDirt, tSand;\nvarying vec4 vSplat;\nvarying vec3 vWPos;\nvarying vec3 vWNrm;' + ROCK_GLSL)
       .replace('#include <map_fragment>', `
         vec2 uvA = vWPos.xz * 0.28;
         vec2 uvB = vWPos.xz * 0.061 + 0.37;
@@ -253,12 +379,13 @@ export function terrainMaterial(tex) {
         vec3 cg = mix(texture2D(tGrass, uvA).rgb, texture2D(tGrass, uvB).rgb, 0.35);
         vec3 cd = mix(texture2D(tDirt, uvA).rgb, texture2D(tDirt, uvB).rgb, 0.3);
         vec3 cs = texture2D(tSand, uvA * 0.8).rgb;
-        vec3 tn = abs(normalize(vWNrm)); tn = pow(tn, vec3(4.0)); tn /= (tn.x + tn.y + tn.z);
-        vec3 cr = texture2D(tRock, vWPos.zy * 0.16).rgb * tn.x + texture2D(tRock, vWPos.xz * 0.16).rgb * tn.y + texture2D(tRock, vWPos.xy * 0.16).rgb * tn.z;
+        vec3 rwn = normalize(vWNrm);
         vec4 w = vSplat / max(0.001, vSplat.x + vSplat.y + vSplat.z + vSplat.w);
+        vec3 cr = rockColor(vWPos, rwn, ROCK_SCALE);
         vec3 terr = cg * w.x + cd * w.y + cs * w.z + cr * w.w;
         diffuseColor.rgb *= terr * (0.8 + macro * 0.45);
-      `);
+      `)
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nROCK_BUMP(rwn, w.w * 0.9)');
   };
   return mat;
 }

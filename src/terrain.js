@@ -1,7 +1,8 @@
 // Terrain: heightmap with hills, valleys, a river trench, ridges and boundary cliffs.
 // The map is point-symmetric around the origin so both teams get the same layout.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { QUALITY, rockMaterial } from './gfx.js';
 import { mulberry32, smoothstep, ValueNoise } from './util.js';
 
 export const HALF = 70;              // world spans -HALF..HALF on x and z
@@ -266,18 +267,33 @@ export class Terrain {
       scene.add(im);
     };
 
-    // rocks: three noise-displaced variants
-    const rockMat = new THREE.MeshStandardMaterial({ map: tex.rock, roughness: 0.92, flatShading: true });
+    // rocks: three variants, noise-displaced and chipped flat by random planes like split stone;
+    // vertex colours darken crevices and the buried base (baked ambient occlusion)
+    const rockMat = rockMaterial(tex);
+    const rr = mulberry32(this.seed * 31 + 5);
     for (let v = 0; v < 3; v++) {
-      const g = new THREE.IcosahedronGeometry(1, 2);
-      const pa = g.attributes.position, tmp = new THREE.Vector3();
+      let g = new THREE.IcosahedronGeometry(1, QUALITY.level >= 1 ? 3 : 2);
+      g.deleteAttribute('normal'); g.deleteAttribute('uv');
+      g = mergeVertices(g);
+      const cuts = [];
+      for (let c = 0; c < 7; c++) {
+        const n = new THREE.Vector3(rr() * 2 - 1, rr() * 1.4 - 0.4, rr() * 2 - 1).normalize();
+        cuts.push([n, 0.62 + rr() * 0.22]);
+      }
+      const pa = g.attributes.position, tmp = new THREE.Vector3(), col = new Float32Array(pa.count * 3);
       for (let i = 0; i < pa.count; i++) {
         tmp.fromBufferAttribute(pa, i);
         const n = this.noise.fbm(tmp.x * 1.3 + v * 7, tmp.z * 1.3 + tmp.y * 0.7 + v * 3, 3);
-        tmp.multiplyScalar(0.8 + n * 0.45);
+        const fine = this.noise.fbm(tmp.x * 5.1 + v * 11, tmp.y * 5.3 + tmp.z * 4.7, 2);
+        const disp = 0.8 + n * 0.45 + (fine - 0.5) * 0.07;
+        tmp.multiplyScalar(disp);
+        for (const [cn, cd] of cuts) { const d = tmp.dot(cn); if (d > cd) tmp.addScaledVector(cn, -(d - cd) * 0.92); }
         tmp.y *= 0.75;
         pa.setXYZ(i, tmp.x, tmp.y, tmp.z);
+        const ao = Math.min(1, 0.55 + 0.45 * smoothstep(-0.55, 0.2, tmp.y)) * (0.82 + 0.18 * smoothstep(0.75, 1.05, disp));
+        col.set([ao, ao, ao], i * 3);
       }
+      g.setAttribute('color', new THREE.BufferAttribute(col, 3));
       g.computeVertexNormals();
       inst(g, rockMat, items.rock.filter((r) => r.v === v), (r) => {
         p.set(r.x, r.y + r.scale * 0.15, r.z); e.set(r.a * 0.3, r.a, r.a * 0.2); s.set(r.scale * 1.2, r.scale * 1.25, r.scale);

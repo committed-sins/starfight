@@ -51,58 +51,126 @@ export class Fighter {
   get chestH() { return 1.25 - this.crouchAmt * 0.4; }
   get eyeY() { return this.pos.y + this.eyeH; }
 
+  // Soldier built from simple shapes, then baked into one mesh per animated pivot.
+  // Realistic proportions and kit (plate carrier, helmet, headset, gloves, boots, rifle),
+  // but deliberately no wounds or gore: the game targets an age rating of 12.
   buildModel() {
     const g = new THREE.Group();
-    const uniform = new THREE.MeshStandardMaterial({ color: this.team === 0 ? 0x3c4a5c : 0x8a7a5a, roughness: 0.9 });
-    const gear = new THREE.MeshStandardMaterial({ color: this.team === 0 ? 0x2a3138 : 0x5e5440, roughness: 0.85 });
-    const band = new THREE.MeshStandardMaterial({ color: TEAM_COLORS[this.team], roughness: 0.5, emissive: TEAM_COLORS[this.team], emissiveIntensity: 0.25 });
-    const skin = new THREE.MeshStandardMaterial({ color: 0xc69c7a, roughness: 0.7 });
-    const boot = new THREE.MeshStandardMaterial({ color: 0x1c1a18, roughness: 0.8 });
-    const metal = new THREE.MeshStandardMaterial({ color: 0x1b1c1e, roughness: 0.45, metalness: 0.6 });
-    const add = (parent, geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; parent.add(m); return m; };
+    const t = this.team;
+    const P = {
+      uniform: { c: t === 0 ? 0x46525e : 0x8c7a58, p: 1 },
+      gear: { c: t === 0 ? 0x313a44 : 0x6c5e45, p: 3 },
+      strap: { c: t === 0 ? 0x272e36 : 0x564b37, p: 3 },
+      scarf: { c: t === 0 ? 0x3d4650 : 0x7d6e52, p: 3 },
+      band: { c: TEAM_COLORS[t], p: 4 },
+      skin: { c: SKIN_TONES[nameHash(this.name) % SKIN_TONES.length], p: 0 },
+      glove: { c: 0x2b2a28, p: 3 },
+      boot: { c: t === 0 ? 0x26231f : 0x5c4b37, p: 3 },
+      sole: { c: 0x171615, p: 3 },
+      metal: { c: 0x1e1f21, p: 2 },
+      polymer: { c: 0x2b2c2e, p: 3 },
+      lens: { c: 0x10171c, p: 2 },
+    };
+    const add = (parent, geo, paint, x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => {
+      const m = new THREE.Mesh(geo, PART_MAT);
+      m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.scale.set(sx, sy, sz);
+      m.userData.paint = paint; parent.add(m); return m;
+    };
+    const ball = (parent, paint, x, y, z, rx, ry, rz, seg = 12) => add(parent, new THREE.SphereGeometry(1, seg, Math.max(6, seg - 4)), paint, x, y, z, 0, 0, 0, rx, ry, rz);
+    const box = (parent, paint, w, h, d, x, y, z, rz = 0, ry = 0) => add(parent, new THREE.BoxGeometry(w, h, d), paint, x, y, z, 0, ry, rz);
+    // tapered limb segment from a to b, with a joint ball at b
+    const seg = (parent, a, b, r1, r2, paint, joint = true) => {
+      const d = b.clone().sub(a), len = d.length();
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(r2, r1, len, 10, 1, true), PART_MAT);
+      m.position.copy(a).addScaledVector(d, 0.5);
+      m.quaternion.setFromUnitVectors(UP, d.normalize());
+      m.userData.paint = paint; parent.add(m);
+      if (joint) ball(parent, paint, b.x, b.y, b.z, r2, r2, r2, 10);
+    };
+    const rod = (parent, paint, r, len, x, y, z) => add(parent, new THREE.CylinderGeometry(r, r, len, 8), paint, x, y, z, 0, 0, Math.PI / 2);
+    const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
     // hips pivot so crouching can lower the upper body
     const hips = new THREE.Group(); hips.position.y = 0.92; g.add(hips);
     this.hips = hips;
+    ball(hips, P.uniform, 0, 0.03, 0, 0.13, 0.12, 0.19, 14);                          // pelvis
+    add(hips, new THREE.CylinderGeometry(1, 1, 0.055, 18), P.strap, 0, 0.09, 0, 0, 0, 0, 0.14, 1, 0.2); // belt
+    box(hips, P.metal, 0.02, 0.04, 0.05, 0.14, 0.09, 0);                                 // buckle
+    box(hips, P.gear, 0.06, 0.1, 0.05, -0.03, 0.0, 0.21);                               // dump pouch
     const legs = [];
     for (const side of [1, -1]) {
-      const upper = new THREE.Group(); upper.position.set(0, 0, side * 0.12); hips.add(upper);
-      add(upper, new THREE.CapsuleGeometry(0.085, 0.32, 3, 8), uniform, 0, -0.22, 0);
-      const knee = new THREE.Group(); knee.position.y = -0.45; upper.add(knee);
-      add(knee, new THREE.CapsuleGeometry(0.075, 0.32, 3, 8), uniform, 0, -0.2, 0);
-      add(knee, new THREE.BoxGeometry(0.26, 0.12, 0.13), boot, 0.05, -0.43, 0);
+      const upper = new THREE.Group(); upper.position.set(0, 0, side * 0.1); hips.add(upper);
+      ball(upper, P.uniform, 0, 0, 0, 0.095, 0.095, 0.095, 10);
+      seg(upper, V(0, 0, 0), V(0.01, -0.44, 0), 0.096, 0.068, P.uniform, false);
+      box(upper, P.uniform, 0.12, 0.13, 0.035, 0.0, -0.2, side * 0.085);                 // cargo pocket
+      const knee = new THREE.Group(); knee.position.set(0.01, -0.44, 0); upper.add(knee);
+      ball(knee, P.uniform, 0, 0, 0, 0.068, 0.068, 0.068, 10);
+      ball(knee, P.gear, 0.055, -0.01, 0, 0.035, 0.065, 0.06, 10);                       // knee pad
+      seg(knee, V(0, 0, 0), V(0, -0.36, 0), 0.066, 0.05, P.uniform, false);
+      add(knee, new THREE.CylinderGeometry(0.058, 0.063, 0.13, 10), P.boot, 0, -0.39, 0); // boot shaft
+      box(knee, P.boot, 0.22, 0.08, 0.1, 0.05, -0.445, 0);                               // foot
+      ball(knee, P.boot, 0.16, -0.44, 0, 0.065, 0.045, 0.052, 10);                        // toe cap
+      box(knee, P.sole, 0.27, 0.025, 0.108, 0.06, -0.485, 0);                            // sole
       legs.push({ upper, knee });
     }
     this.legs = legs;
 
     const torso = new THREE.Group(); torso.position.y = 0.05; hips.add(torso);
     this.torso = torso;
-    add(torso, new THREE.CapsuleGeometry(0.17, 0.32, 4, 10), uniform, 0, 0.3, 0).scale.set(0.85, 1, 1.15);
-    add(torso, new THREE.BoxGeometry(0.3, 0.36, 0.42), gear, 0.02, 0.34, 0);             // plate carrier
-    add(torso, new THREE.BoxGeometry(0.1, 0.12, 0.1), gear, 0.18, 0.24, 0.1);            // pouches
-    add(torso, new THREE.BoxGeometry(0.1, 0.12, 0.1), gear, 0.18, 0.24, -0.06);
-    add(torso, new THREE.BoxGeometry(0.2, 0.34, 0.32), gear, -0.22, 0.36, 0);            // backpack
-    add(torso, new THREE.SphereGeometry(0.11, 12, 10), skin, 0.02, 0.74, 0);              // head
-    const helmet = add(torso, new THREE.SphereGeometry(0.135, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), gear, 0, 0.77, 0);
-    helmet.scale.set(1.05, 0.95, 1);
-    add(torso, new THREE.TorusGeometry(0.128, 0.022, 6, 16), band, 0, 0.76, 0).rotation.x = Math.PI / 2; // team helmet band
-    add(torso, new THREE.BoxGeometry(0.05, 0.04, 0.16), metal, 0.11, 0.75, 0);            // goggles
-    // arms holding the rifle forward
+    add(torso, new THREE.CylinderGeometry(0.14, 0.13, 0.24, 14), P.uniform, 0, 0.12, 0, 0, 0, 0, 0.85, 1, 1.2); // abdomen
+    ball(torso, P.uniform, 0, 0.35, 0, 0.13, 0.19, 0.2, 14);                             // chest
+    for (const side of [1, -1]) ball(torso, P.uniform, 0, 0.47, side * 0.19, 0.072, 0.072, 0.072, 10); // shoulders
+    // plate carrier with pouches, straps and a radio
+    box(torso, P.gear, 0.06, 0.3, 0.31, 0.115, 0.34, 0);
+    box(torso, P.gear, 0.05, 0.3, 0.31, -0.115, 0.36, 0);
+    add(torso, new THREE.CylinderGeometry(1, 1, 0.13, 18, 1, true), P.gear, 0, 0.24, 0, 0, 0, 0, 0.135, 1, 0.195); // cummerbund
+    for (const side of [1, -1]) box(torso, P.strap, 0.25, 0.03, 0.05, 0, 0.5, side * 0.11);
+    for (const z of [-0.08, 0, 0.08]) box(torso, P.gear, 0.045, 0.11, 0.07, 0.165, 0.26, z);
+    box(torso, P.band, 0.006, 0.045, 0.075, 0.147, 0.44, -0.075);                        // team patch
+    box(torso, P.gear, 0.07, 0.28, 0.2, -0.17, 0.37, 0);                                 // hydration pack
+    box(torso, P.polymer, 0.05, 0.12, 0.06, -0.21, 0.42, -0.1);                          // radio
+    add(torso, new THREE.CylinderGeometry(0.004, 0.006, 0.3, 4), P.metal, -0.22, 0.62, -0.1); // antenna
+    // neck, face and head
+    add(torso, new THREE.CylinderGeometry(0.05, 0.056, 0.1, 10), P.skin, 0.005, 0.6, 0);
+    add(torso, new THREE.CylinderGeometry(0.074, 0.08, 0.1, 14), P.scarf, 0.015, 0.645, 0, 0, 0, 0.12); // neck gaiter
+    ball(torso, P.skin, 0.01, 0.735, 0, 0.1, 0.118, 0.086, 14);                          // head
+    ball(torso, P.skin, 0.1, 0.718, 0, 0.022, 0.03, 0.018, 8);                           // nose
+    box(torso, P.lens, 0.025, 0.034, 0.165, 0.094, 0.752, 0);                            // glasses
+    box(torso, P.metal, 0.06, 0.008, 0.008, 0.06, 0.752, 0.084);                         // glasses arms
+    box(torso, P.metal, 0.06, 0.008, 0.008, 0.06, 0.752, -0.084);
+    add(torso, new THREE.SphereGeometry(0.136, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), P.gear, 0, 0.77, 0, 0, 0, 0, 1.05, 0.95, 1.0); // helmet
+    add(torso, new THREE.TorusGeometry(0.14, 0.012, 6, 24), P.band, 0.0, 0.775, 0, Math.PI / 2, 0, 0, 1.05, 1, 1); // team helmet band
+    box(torso, P.metal, 0.03, 0.045, 0.05, 0.142, 0.82, 0);                              // NVG mount
     for (const side of [1, -1]) {
-      const sh = new THREE.Group(); sh.position.set(0.02, 0.5, side * 0.2); torso.add(sh);
-      const arm = add(sh, new THREE.CapsuleGeometry(0.06, 0.26, 3, 8), uniform, 0.12, -0.08, -side * 0.03);
-      arm.rotation.z = Math.PI / 2.6;
-      if (side === 1) add(sh, new THREE.BoxGeometry(0.06, 0.08, 0.13), band, 0.04, -0.02, 0.01); // armband
-      const fore = add(sh, new THREE.CapsuleGeometry(0.05, 0.24, 3, 8), uniform, 0.36, -0.12, -side * (side === 1 ? 0.12 : 0.02));
-      fore.rotation.z = Math.PI / 2;
+      box(torso, P.polymer, 0.1, 0.016, 0.012, 0.01, 0.79, side * 0.14);                 // helmet rails
+      add(torso, new THREE.CylinderGeometry(0.042, 0.042, 0.035, 12), P.polymer, 0, 0.725, side * 0.097, Math.PI / 2); // headset cups
     }
-    // rifle
-    const gun = new THREE.Group(); gun.position.set(0.25, 0.4, 0.02); torso.add(gun);
-    add(gun, new THREE.BoxGeometry(0.5, 0.08, 0.06), metal, 0.12, 0, 0);
-    add(gun, new THREE.CylinderGeometry(0.014, 0.014, 0.36, 6), metal, 0.52, 0.01, 0).rotation.z = Math.PI / 2;
-    add(gun, new THREE.BoxGeometry(0.06, 0.16, 0.04), metal, 0.1, -0.1, 0).rotation.z = -0.2;
-    add(gun, new THREE.BoxGeometry(0.22, 0.09, 0.05), metal, -0.2, -0.02, 0);
-    this.gun = gun;
+    add(torso, new THREE.TorusGeometry(0.13, 0.008, 4, 16, Math.PI), P.polymer, 0, 0.725, 0, 0, Math.PI / 2, 0, 1, 1.05, 1); // headset band
+
+    // arms + rifle pivot at shoulder height, pitched with the aim
+    const arms = new THREE.Group(); arms.position.set(0, 0.47, 0); torso.add(arms);
+    const sR = V(0, 0, 0.19), eR = V(0.03, -0.25, 0.23), hR = V(0.2, -0.045, 0.085);
+    const sL = V(0, 0, -0.19), eL = V(0.24, -0.2, -0.1), hL = V(0.42, -0.02, 0.07);
+    seg(arms, sR, eR, 0.058, 0.047, P.uniform); seg(arms, eR, hR, 0.046, 0.036, P.uniform, false);
+    seg(arms, sL, eL, 0.058, 0.047, P.uniform); seg(arms, eL, hL, 0.046, 0.036, P.uniform, false);
+    seg(arms, sR.clone().lerp(eR, 0.3), sR.clone().lerp(eR, 0.5), 0.06, 0.058, P.band, false); // armband
+    ball(arms, P.glove, hR.x, hR.y, hR.z, 0.05, 0.04, 0.042, 10);
+    ball(arms, P.glove, hL.x, hL.y, hL.z, 0.055, 0.038, 0.045, 10);
+    const y = 0.03, z = 0.08; // rifle axis
+    box(arms, P.polymer, 0.02, 0.11, 0.045, -0.035, y - 0.015, z);                     // butt pad
+    box(arms, P.polymer, 0.14, 0.06, 0.04, 0.04, y - 0.005, z);                          // stock
+    rod(arms, P.metal, 0.016, 0.12, 0.15, y, z);                                         // buffer tube
+    box(arms, P.metal, 0.22, 0.065, 0.045, 0.26, y, z);                                  // receiver
+    box(arms, P.polymer, 0.034, 0.09, 0.03, 0.2, y - 0.07, z, -0.3);                     // pistol grip
+    box(arms, P.metal, 0.045, 0.13, 0.028, 0.3, y - 0.085, z, -0.18);                    // magazine
+    box(arms, P.metal, 0.25, 0.055, 0.05, 0.49, y + 0.005, z);                           // handguard
+    box(arms, P.metal, 0.46, 0.012, 0.022, 0.37, y + 0.038, z);                          // top rail
+    rod(arms, P.metal, 0.011, 0.16, 0.69, y + 0.01, z);                                  // barrel
+    rod(arms, P.metal, 0.017, 0.05, 0.785, y + 0.01, z);                                 // muzzle device
+    box(arms, P.metal, 0.06, 0.03, 0.026, 0.27, y + 0.058, z);                           // optic mount
+    rod(arms, P.metal, 0.022, 0.11, 0.27, y + 0.09, z);                                  // optic
+    ball(arms, P.lens, 0.326, y + 0.09, z, 0.004, 0.019, 0.019, 8);
+    this.gun = arms;
 
     // Teammate marker (enemies have no markers; you must spot them)
     if (!this.isPlayer) {
@@ -274,24 +342,70 @@ export class Fighter {
   }
 }
 
-// Merge the many small parts of each animated pivot into one vertex-coloured mesh.
-// Cuts a soldier from ~30 draw calls (x2 with shadows) to 8.
-const sharedMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0.1 });
+const UP = new THREE.Vector3(0, 1, 0);
+const SKIN_TONES = [0xa87a5c, 0x93664a, 0x7a5038, 0x5c3a25, 0x45291a];
+function nameHash(s) { let h = 7; for (const ch of String(s)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h; }
+const PART_MAT = new THREE.MeshBasicMaterial(); // placeholder until the parts are baked
+
+// One material for every soldier. Each vertex carries a colour and a paint id:
+// 0 skin, 1 camouflage fabric, 2 metal/glass, 3 plain fabric/polymer, 4 team colour (slight glow).
+// The camouflage and weave are procedural noise in the shader, so there is no texture to load.
+const sharedMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0 });
+sharedMat.onBeforeCompile = (sh) => {
+  sh.vertexShader = sh.vertexShader
+    .replace('#include <common>', '#include <common>\nattribute float paint;\nvarying float vPaint;\nvarying vec3 vObj;')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPaint = paint;\nvObj = position;');
+  sh.fragmentShader = sh.fragmentShader
+    .replace('#include <common>', `#include <common>
+      varying float vPaint;
+      varying vec3 vObj;
+      float sfHash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+      float sfNoise(vec3 x) {
+        vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(mix(sfHash(i), sfHash(i + vec3(1, 0, 0)), f.x), mix(sfHash(i + vec3(0, 1, 0)), sfHash(i + vec3(1, 1, 0)), f.x), f.y),
+                   mix(mix(sfHash(i + vec3(0, 0, 1)), sfHash(i + vec3(1, 0, 1)), f.x), mix(sfHash(i + vec3(0, 1, 1)), sfHash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+      }`)
+    .replace('#include <color_fragment>', `#include <color_fragment>
+      float pid = floor(vPaint + 0.5);
+      float weave = 0.93 + 0.1 * sfNoise(vObj * 140.0);
+      if (pid == 1.0) {
+        float n1 = sfNoise(vObj * 8.0 + 1.7) * 0.75 + sfNoise(vObj * 23.0) * 0.25;
+        float n2 = sfNoise(vObj * 13.0 + 5.3) * 0.7 + sfNoise(vObj * 31.0 + 2.0) * 0.3;
+        float dark = smoothstep(0.56, 0.6, n1), light = smoothstep(0.6, 0.64, n2) * (1.0 - dark);
+        diffuseColor.rgb *= mix(1.0, 0.62, dark) * mix(1.0, 1.2, light) * weave;
+      } else if (pid == 3.0) {
+        diffuseColor.rgb *= weave;
+      } else if (pid == 0.0) {
+        diffuseColor.rgb *= 0.96 + 0.08 * sfNoise(vObj * 60.0);
+      }`)
+    .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
+      if (pid == 2.0) { metalnessFactor = 0.55; roughnessFactor = 0.38; }
+      else if (pid == 0.0) { roughnessFactor = 0.78; }
+      else if (pid == 4.0) { roughnessFactor = 0.5; }`)
+    .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      if (pid == 4.0) totalEmissiveRadiance += diffuseColor.rgb * 0.3;`);
+};
+
+// Merge the many small parts of each animated pivot into one mesh (8 draw calls per soldier).
 function bakeModel(root) {
   const groups = [];
   root.traverse((o) => { if (o.isGroup || o === root) groups.push(o); });
   for (const grp of groups) {
-    const parts = grp.children.filter((c) => c.isMesh && c.material.isMeshStandardMaterial);
+    const parts = grp.children.filter((c) => c.isMesh && c.userData.paint);
     if (parts.length === 0) continue;
+    const c = new THREE.Color();
     const geos = parts.map((m) => {
       m.updateMatrix();
       let geo = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
       geo.applyMatrix4(m.matrix);
       for (const k of Object.keys(geo.attributes)) if (!['position', 'normal'].includes(k)) geo.deleteAttribute(k);
-      const c = m.material.color, n = geo.attributes.position.count;
-      const col = new Float32Array(n * 3);
+      const { c: hex, p } = m.userData.paint, n = geo.attributes.position.count;
+      c.setHex(hex);
+      const col = new Float32Array(n * 3), paint = new Float32Array(n).fill(p);
       for (let i = 0; i < n; i++) col.set([c.r, c.g, c.b], i * 3);
       geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      geo.setAttribute('paint', new THREE.BufferAttribute(paint, 1));
+      m.geometry.dispose();
       return geo;
     });
     for (const m of parts) grp.remove(m);
