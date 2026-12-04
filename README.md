@@ -10,6 +10,20 @@ Runs right in the browser, nothing to install. Best played in landscape on a pho
 
 ![Starfight in first person](screenshots/ego-perspektive.jpg)
 
+## New: Abandoned City (Geisterstadt)
+
+A whole new map, not just new weather: a deserted city overgrown by nature. Roofless ruins with one to three floors, a big factory hall in the middle, burnt-out car wrecks, barricades, rubble heaps and overgrown parks. Shoot through empty windows, jump through holes in the walls, and listen to the wind and the creaking of the ruins.
+
+- **Hidden flag instead of a summit**: In every match the flag hides at one of five spots, each exactly as far from both starting points. Your team only sees it on the minimap once one of you has actually spotted it. Capturing it only counts if you have a clear view of the flag, not through a wall.
+- **Unlock it**: The Abandoned City is locked at first. Win 3 matches on *Normal* or *Hard* against bots, or in multiplayer, and it is yours.
+
+| | |
+| --- | --- |
+| ![Factory hall with the flag](screenshots/geisterstadt-fabrikhalle.jpg) | ![Street crossing in the Abandoned City](screenshots/geisterstadt-strasse.jpg) |
+| The flag in front of the factory hall | Street crossing with car wrecks |
+| ![Start screen with the Abandoned City](screenshots/geisterstadt-menue.jpg) | ![Locked: 0 of 3 wins](screenshots/geisterstadt-gesperrt.jpg) |
+| Start screen in the Abandoned City | Still locked: 0 of 3 wins |
+
 ## URL
 
 https://sf.jaedenar.mcm.cx/
@@ -25,7 +39,7 @@ The source code is private. Here you can see what is happening and have your say
 - **"Gipfelsturm" (summit assault) mode**: Hold the summit in the middle of the map. First team to 150 points, or the leader after 5 minutes, wins.
 - **Terrain matters**: You are slower uphill, half as fast in water, and hit harder from above.
 - **Realistic combat**: Bullet drop over distance, headshots, recoil, grenades thrown in an arc, enemies on the minimap only when someone on your team can actually see them.
-- **Three worlds**: Grassland, desert and winter, each with its own light, weather and sound.
+- **Four worlds**: Grassland, desert and winter, each with its own light, weather and sound, plus the unlockable **Abandoned City** with its hidden flag.
 - **Destructible cover**: Wooden and steel crates, explosive barrels, supply crates.
 - **Bots** in three difficulty levels, **tokens** and a **shop** with weapons, gear and camos.
 - **Multiplayer**: Enter a room code and play with friends, bots fill the free slots.
