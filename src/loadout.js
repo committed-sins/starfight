@@ -90,7 +90,12 @@ export class Profile {
     this.difficulty = d.difficulty ?? 'normal';
     this.world = d.world ?? 'green';
     this.name = d.name ?? '';
+    this.cheat = false;                      // weekly test code active: everything usable, never saved
   }
+  // owned, or lent by the test code (shop items)
+  has(id) { return !!this.cheat || this.owned.has(id); }
+  // locked content such as worlds that must be earned first
+  isUnlocked(id) { return !!this.cheat || this.unlocks?.has(id); }
   save() {
     localStorage.setItem(KEY, JSON.stringify({
       tokens: this.tokens, owned: [...this.owned], weapon: this.weapon, camo: this.camo,
@@ -107,13 +112,13 @@ export class Profile {
     return true;
   }
   equip(id) {
-    if (!this.owned.has(id)) return;
+    if (!this.has(id)) return;
     if (WEAPONS[id]) this.weapon = id;
     else if (CAMOS[id]) this.camo = id;
     else if (GEAR[id] || SPECIAL[id]) { if (this.gear.has(id)) this.gear.delete(id); else this.gear.add(id); }
     this.save();
   }
-  isEquipped(id) { return this.weapon === id || this.camo === id || this.gear.has(id); }
+  isEquipped(id) { const l = this.loadout(); return l.weapon === id || l.camo === id || l.gear.includes(id); }
   // returns tokens earned
   reward(result, kills, mul = 1) {
     const base = result === 'win' ? REWARDS.win : result === 'draw' ? REWARDS.draw : REWARDS.loss;
@@ -121,5 +126,9 @@ export class Profile {
     this.tokens += t; this.save();
     return t;
   }
-  loadout() { return { weapon: this.weapon, camo: this.camo, gear: [...this.gear] }; }
+  // items picked during a test session fall back to owned ones once the test code is gone
+  loadout() {
+    return { weapon: this.has(this.weapon) ? this.weapon : 'rifle', camo: this.has(this.camo) ? this.camo : 'black',
+      gear: [...this.gear].filter((id) => this.has(id)) };
+  }
 }

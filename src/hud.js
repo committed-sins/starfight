@@ -6,6 +6,11 @@ import { NUKE } from './nuke.js';
 import { WORLDS } from './worlds.js';
 
 const $ = (id) => document.getElementById(id);
+const testError = (res) => ({
+  wrong: 'Dieser Code stimmt nicht (oder gilt nicht mehr).',
+  wait: 'Zu viele Versuche. Bitte in 10 Minuten nochmal.',
+  off: 'Auf diesem Server sind keine Testcodes eingerichtet.',
+}[res.reason] || 'Der Server ist gerade nicht erreichbar.');
 
 export class Hud {
   constructor(game) {
@@ -81,6 +86,11 @@ export class Hud {
       if (!document.pointerLockElement && this.g.state === 'play' && !this.g.input.touchMode) this.g.pause();
     });
     fetch('version').then((r) => (r.ok ? r.text() : '')).then((v) => { if (v) $('version').textContent = `Version ${v.trim()}`; }).catch(() => {});
+    // test code: tap the version line in the start menu (or open the game with ?test)
+    $('version').addEventListener('click', () => this.openTest());
+    $('btnTestOk').addEventListener('click', () => this.submitTest());
+    $('testInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') this.submitTest(); });
+    $('btnTestOff').addEventListener('click', () => { this.g.setCheat(false); this.toast('Testmodus beendet'); });
     $('btnMpLeave').addEventListener('click', () => { this.g.leaveRoom(); this.showScreen('start'); });
     this.refreshMenu();
     const sens = $('sens');
@@ -133,6 +143,33 @@ export class Hud {
     for (const b of document.querySelectorAll('.worldSel button')) b.classList.toggle('on', b.dataset.w === w);
   }
 
+  openTest(code = '', res = null) {
+    if (this.g.state === 'play') return;
+    $('testInput').value = code;
+    $('testError').textContent = res ? testError(res) : '';
+    this.refreshTest();
+    this.showScreen('test');
+  }
+
+  async submitTest() {
+    const btn = $('btnTestOk'), code = $('testInput').value.trim();
+    if (!code || btn.disabled) return;
+    btn.disabled = true; $('testError').textContent = '';
+    const res = await this.g.enterTestCode(code);
+    btn.disabled = false;
+    if (res.ok) { $('testInput').value = ''; this.toast('Testmodus an: alles freigeschaltet'); }
+    else $('testError').textContent = testError(res);
+  }
+
+  refreshTest() {
+    const on = this.g.testMode, info = this.g.testInfo;
+    $('testForm').hidden = on;
+    $('btnTestOff').hidden = !on;
+    const until = info?.until ? new Date(info.until + 'T12:00:00Z').toLocaleDateString('de-AT', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'numeric' }) : '';
+    $('testState').textContent = on ? `Testmodus ist an${until ? ` (gültig bis ${until})` : ''}.` : '';
+    if (on) $('testError').textContent = '';
+  }
+
   onWorldChange() { this.mapImage = this.renderHeightImage(); }
 
   toast(msg) {
@@ -146,7 +183,7 @@ export class Hud {
     const p = this.g.profile, list = $('shopList');
     const section = (title, items, kind) => {
       const cards = Object.values(items).map((it) => {
-        const owned = p.owned.has(it.id), eq = p.isEquipped(it.id);
+        const owned = p.has(it.id), eq = p.isEquipped(it.id);
         const swatch = kind === 'camo' ? `<div class="swatch">${it.colors.map((c) => `<i style="background:#${c.toString(16).padStart(6, '0')}"></i>`).join('')}</div>` : '';
         const stats = kind === 'weapon' ? `<div class="stats">${weaponStats(it)}</div>` : '';
         let btn;

@@ -10,6 +10,7 @@ import { readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 import { networkInterfaces } from 'node:os';
 import { createHash, randomUUID } from 'node:crypto';
+import { checkCode, MIN_SECRET, TIME_ZONE } from './weekcode.mjs';
 
 const root = join(import.meta.dirname, '..');
 // shown in the start menu; the container sets STARFIGHT_VERSION to the release tag
@@ -25,6 +26,15 @@ const LIMITS = {
   msgPerSec: 120,                                      // per client (state updates run at 20 Hz)
   idleMs: 45000,                                       // drop silent connections
 };
+// Weekly test code (unlocks everything for testing). Off unless the secret is set; it never leaves the server.
+const testSecret = process.env.STARFIGHT_TEST_SECRET || '';
+const testZone = process.env.STARFIGHT_TEST_TZ || TIME_ZONE;
+if (testSecret && testSecret.length < MIN_SECRET) console.warn(`STARFIGHT_TEST_SECRET is shorter than ${MIN_SECRET} characters: test codes stay off.`);
+const testOn = testSecret.length >= MIN_SECRET;
+const TEST_LIMIT = { perIp: 10, global: 120, windowMs: 10 * 60 * 1000, maxIps: 2000 };
+const testTries = new Map(); // ip -> { n, t }
+let testGlobal = { n: 0, t: 0 };
+
 // only these paths are served; everything else (tools, docs, dotfiles) is 404
 const PUBLIC = /^(index\.html|manifest\.webmanifest|src\/[\w.-]+\.(js|css)|vendor\/[\w./-]+\.js)$/;
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json',
@@ -36,6 +46,7 @@ const server = createServer(async (req, res) => {
   if (path === '' || path.endsWith('/')) path += 'index.html';
   if (path.split(/[/\\]/).includes('..')) { res.writeHead(403).end(); return; }
   if (url.pathname === '/healthz') { res.writeHead(200, { 'content-type': 'text/plain' }).end('ok'); return; }
+  if (url.pathname === '/testcode') { testCode(req, res); return; }
   if (url.pathname === '/version') { res.writeHead(200, { 'content-type': 'text/plain', 'cache-control': 'no-cache' }).end(version); return; }
   path = path.replace(/\\/g, '/');
   if (!PUBLIC.test(path)) { res.writeHead(404).end('not found'); return; }
@@ -50,6 +61,32 @@ const server = createServer(async (req, res) => {
     res.writeHead(404).end('not found');
   }
 });
+
+// POST /testcode with the code as body -> 200 { ok, week, until } | 403 wrong | 429 too many tries | 503 not set up
+function testCode(req, res) {
+  const reply = (status, obj) => res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(obj));
+  if (req.method !== 'POST') { reply(405, { ok: false }); return; }
+  if (!testOn) { reply(503, { ok: false, reason: 'off' }); req.resume(); return; }
+  const now = Date.now();
+  // behind the reverse proxy the client address is the last X-Forwarded-For entry the proxy appended
+  const peer = req.socket.remoteAddress || '';
+  const proxied = /^(::1|127\.|::ffff:127\.|10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.|::ffff:(10|172|192)\.)/.test(peer);
+  const ip = (proxied && String(req.headers['x-forwarded-for'] || '').split(',').pop().trim()) || peer;
+  if (now - testGlobal.t > TEST_LIMIT.windowMs) testGlobal = { n: 0, t: now };
+  if (testTries.size > TEST_LIMIT.maxIps) testTries.clear();
+  let e = testTries.get(ip);
+  if (!e || now - e.t > TEST_LIMIT.windowMs) { e = { n: 0, t: now }; testTries.set(ip, e); }
+  if (e.n >= TEST_LIMIT.perIp || testGlobal.n >= TEST_LIMIT.global) { reply(429, { ok: false, reason: 'wait' }); req.resume(); return; }
+  let body = '';
+  req.setEncoding('utf8');
+  req.on('data', (c) => { body += c; if (body.length > 64) req.destroy(); });
+  req.on('end', () => {
+    const week = checkCode(testSecret, body, new Date(), testZone);
+    if (!week) { e.n++; testGlobal.n++; reply(403, { ok: false, reason: 'wrong' }); return; }
+    reply(200, { ok: true, week: week.id, until: week.sunday.toISOString().slice(0, 10) });
+  });
+}
+setInterval(() => { const now = Date.now(); for (const [ip, e] of testTries) if (now - e.t > TEST_LIMIT.windowMs) testTries.delete(ip); }, 60000).unref();
 
 // ---------------- minimal WebSocket (RFC 6455) ----------------
 const rooms = new Map(); // code -> { clients: Map<id, client>, host: id }
@@ -158,6 +195,7 @@ for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => {
 
 server.listen(port, host, () => {
   console.log(`Starfight läuft auf http://localhost:${port}`);
+  if (testOn) console.log('  Testcodes: an');
   if (host === '0.0.0.0') for (const ifs of Object.values(networkInterfaces())) for (const i of ifs || [])
     if (i.family === 'IPv4' && !i.internal) console.log(`  im WLAN: http://${i.address}:${port}`);
 });

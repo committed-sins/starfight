@@ -12,6 +12,8 @@ services:
     environment:
       MAX_CLIENTS: "120"
       MAX_ROOMS: "40"
+      # weekly test codes; set the secret in /opt/starfight/.env, empty = test codes off
+      STARFIGHT_TEST_SECRET: ${STARFIGHT_TEST_SECRET:-}
     cpus: "1.0"
     mem_limit: 512m
     memswap_limit: 512m

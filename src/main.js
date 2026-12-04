@@ -72,6 +72,7 @@ class Game {
     this.netT = 0; this.gsT = 0;
     this.setupSolo();
     this.hud = new Hud(this);
+    this.restoreTestCode();
     this.visibility = [new Set(), new Set()];
     this.visTimer = 0;
     this.shake = 0;
@@ -87,9 +88,8 @@ class Game {
     this.frameTimes = [];
     this.adaptT = 0;
     this.debug = new URLSearchParams(location.search).has('debug');
-    // ?test: test mode alone against bots (unlimited nuke, no tokens)
-    this.testMode = new URLSearchParams(location.search).has('test');
-    if (this.testMode) { const t = document.createElement('div'); t.id = 'testBadge'; t.textContent = 'Testmodus: Atombombe unbegrenzt · keine Tokens'; document.getElementById('hud').appendChild(t); }
+    // test mode needs the weekly test code (checked by the server): everything unlocked, alone vs bots unlimited nuke and no tokens
+    this.testMode = false;
     if (this.debug) { this.fpsEl = document.createElement('div'); this.fpsEl.id = 'fps'; document.body.appendChild(this.fpsEl); }
     this.combat.prewarm();
 
@@ -414,6 +414,57 @@ class Game {
     for (const b of this.bots) b.reset();
     this.boxes.reset();
     this.hud.reset();
+  }
+
+  // ---------------- weekly test code ----------------
+  // Asks the server; the secret behind the code never reaches the browser. Returns { ok, week, until } or { ok: false, reason }.
+  async checkTestCode(code) {
+    try {
+      const r = await fetch('testcode', { method: 'POST', body: String(code).slice(0, 32) });
+      const j = await r.json().catch(() => ({}));
+      return r.ok ? j : { ok: false, reason: j.reason || 'error' };
+    } catch { return { ok: false, reason: 'error' }; }
+  }
+
+  async enterTestCode(code) {
+    const res = await this.checkTestCode(code);
+    if (res.ok) { localStorage.setItem('sf-testcode', code); this.setCheat(true, res); }
+    return res;
+  }
+
+  // a code saved earlier only works in its own week; the URL ?test=CODE is a shortcut, ?test alone opens the dialog
+  async restoreTestCode() {
+    const q = new URLSearchParams(location.search);
+    const fromUrl = q.get('test');
+    const saved = localStorage.getItem('sf-testcode');
+    if (fromUrl) {
+      const res = await this.enterTestCode(fromUrl);
+      if (!res.ok) this.hud.openTest(fromUrl, res);
+    } else if (saved) {
+      const res = await this.checkTestCode(saved);
+      if (res.ok) this.setCheat(true, res);
+      else if (res.reason !== 'error') localStorage.removeItem('sf-testcode');
+    }
+    if (q.has('test') && !fromUrl) this.hud.openTest();
+  }
+
+  // Generic unlock switch: Profile.has/isUnlocked return true for everything while it is on.
+  setCheat(on, info = null) {
+    this.testMode = on;
+    this.profile.cheat = on;
+    this.testInfo = on ? info : null;
+    if (!on) localStorage.removeItem('sf-testcode');
+    document.body.classList.toggle('cheat', on);
+    let badge = document.getElementById('testBadge');
+    if (on && !badge) {
+      badge = document.createElement('div'); badge.id = 'testBadge';
+      badge.textContent = 'Testmodus: alles freigeschaltet · Atombombe unbegrenzt · keine Tokens';
+      document.getElementById('hud').appendChild(badge);
+    }
+    if (!on) badge?.remove();
+    if (this.mode === 'solo' && this.state === 'menu') this.setupSolo();
+    this.hud.refreshMenu?.();
+    this.hud.refreshTest?.();
   }
 
   start() {

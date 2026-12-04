@@ -10,6 +10,16 @@ Ein veröffentlichter GitHub-Release mit Tag `vX.Y.Z` baut das Image `ghcr.io/co
 
 Der Updater wartet beim Wechsel auf den Healthcheck und stellt bei einem Fehler die vorige gesunde Version wieder her. Für einen manuellen Rollback einen bekannten funktionierenden Tag in `/opt/starfight/.env` setzen und den Start mit `--wait` wiederholen.
 
+## Testcodes
+
+Der Testmodus (alles freigeschaltet) braucht einen Code, der jeden Montag um 0:00 Uhr Wiener Zeit wechselt. Der Server berechnet ihn aus einem Geheimnis, das nur in `/opt/starfight/.env` steht und nie im Repository oder im Browser landet:
+
+```dotenv
+STARFIGHT_TEST_SECRET=<mindestens 12 Zeichen, z. B. aus: node tools/testcode.mjs --new-secret>
+```
+
+Danach die aktuelle `docker-compose.yml` nach `/opt/starfight/` kopieren (sie reicht die Variable an den Container weiter) und den Container neu starten. Ohne die Variable sind Testcodes aus. Den Code der Woche zeigt `node tools/testcode.mjs` auf dem eigenen Rechner (fragt nach dem Geheimnis). Falsche Versuche sind auf 10 pro 10 Minuten und Adresse begrenzt.
+
 ## Grenzen des Containers
 
 | Grenze | Wert |

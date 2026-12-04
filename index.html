@@ -122,6 +122,18 @@
   <button class="secondary" id="btnMpLeave">Zurück</button>
 </div>
 
+<div id="test" class="screen">
+  <h2>Testmodus</h2>
+  <p class="hint">Mit dem Testcode der Woche ist alles freigeschaltet: alle Waffen, Ausrüstung, Tarnmuster und Welten.<br>Allein gegen Bots ist die Atombombe sofort bereit und unbegrenzt, Tokens gibt es keine.</p>
+  <div id="testForm">
+    <label>Testcode <input id="testInput" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX"></label>
+    <div class="row"><button id="btnTestOk">Freischalten</button></div>
+  </div>
+  <p id="testState"></p>
+  <p id="testError" class="error"></p>
+  <div class="row"><button class="secondary" id="btnTestOff" hidden>Testmodus beenden</button><button class="secondary back">Zurück</button></div>
+</div>
+
 <div id="pause" class="screen">
   <h2>Pause</h2>
   <p id="pauseHint" class="hint"></p>

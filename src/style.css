@@ -212,3 +212,10 @@ body.ready #btnStart { opacity: 1; pointer-events: auto; }
 body:not(.touch) #btnPause { opacity: .7; }
 #pause .row { margin-top: 10px; }
 .hint.version { opacity: .45; font-size: 11px; margin-top: 2px; }
+#version { pointer-events: auto; cursor: pointer; }
+body.cheat #version::after { content: ' · Testmodus'; color: #ffe08a; }
+#test label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; margin: 6px auto; width: 240px; text-align: left; }
+#test input { font: 700 22px ui-monospace, monospace; letter-spacing: 3px; text-align: center; text-transform: uppercase; padding: 8px 10px; border-radius: 8px; border: 0;
+  background: rgba(255,255,255,.9); color: #111; user-select: text; -webkit-user-select: text; pointer-events: auto; }
+#test .hint { max-width: 520px; }
+#testState { color: #ffe08a; min-height: 1em; margin: 4px 0; }
