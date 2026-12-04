@@ -43,6 +43,8 @@ export class Hud {
     // world choice: in the main menu, and for the host in the lobby
     for (const b of document.querySelectorAll('.worldSel button')) b.addEventListener('click', () => {
       if (this.g.net && !this.g.net.isHost) return;
+      const W = WORLDS[b.dataset.w], p = this.g.profile;
+      if (!p.worldAvailable(W.id)) { this.toast(`${W.name} ist noch gesperrt. ${W.unlock.text} – Stand: ${Math.min(p.wins, W.unlock.wins)}/${W.unlock.wins}`, 3500); return; }
       this.g.profile.world = b.dataset.w; this.g.profile.save();
       this.g.loadWorld(b.dataset.w);
       if (this.g.net?.isHost) this.g.hostBuildRoster();
@@ -126,7 +128,7 @@ export class Hud {
       img.data.set([0, 1, 2].map((c) => Math.min(255, (a[c] + v * b[c]) * contour)).concat(255), k);
     }
     ctx.putImageData(img, 0, 0);
-    ctx.fillStyle = 'rgba(30,30,30,.65)';
+    ctx.fillStyle = t.city ? 'rgba(20,20,20,.8)' : 'rgba(30,30,30,.65)';
     for (const c2 of t.colliders) {
       if (c2.box) continue; // boxes can be destroyed, so they are not baked into the map
       const x = (c2.x + HALF) / (HALF * 2) * size, y = (c2.z + HALF) / (HALF * 2) * size;
@@ -140,7 +142,14 @@ export class Hud {
     for (const el of document.querySelectorAll('.tokens')) el.textContent = p.tokens;
     for (const b of document.querySelectorAll('#diffSel button')) b.classList.toggle('on', b.dataset.d === p.difficulty);
     const w = this.g.net && !this.g.net.isHost ? this.g.lobbyWorld : p.world;
-    for (const b of document.querySelectorAll('.worldSel button')) b.classList.toggle('on', b.dataset.w === w);
+    for (const b of document.querySelectorAll('.worldSel button')) {
+      b.classList.toggle('on', b.dataset.w === w);
+      // locked worlds show a lock and the progress towards unlocking them
+      const W = WORLDS[b.dataset.w], locked = !p.worldAvailable(W.id);
+      b.classList.toggle('lockedWorld', locked);
+      b.textContent = locked ? `🔒 ${W.name} ${Math.min(p.wins, W.unlock.wins)}/${W.unlock.wins}` : W.name;
+      b.title = locked ? W.unlock.text : '';
+    }
   }
 
   openTest(code = '', res = null) {
@@ -172,11 +181,11 @@ export class Hud {
 
   onWorldChange() { this.mapImage = this.renderHeightImage(); }
 
-  toast(msg) {
+  toast(msg, ms = 2200) {
     const el = $('toast');
     el.textContent = msg; el.classList.add('show');
     clearTimeout(this.toastT);
-    this.toastT = setTimeout(() => el.classList.remove('show'), 2200);
+    this.toastT = setTimeout(() => el.classList.remove('show'), ms);
   }
 
   renderShop() {
@@ -222,7 +231,7 @@ export class Hud {
     $('btnMpStart').hidden = !n.isHost;
     $('lobbyWait').hidden = n.isHost;
     $('lobbyWorldSel').classList.toggle('locked', !n.isHost);
-    $('lobbyWorldHint').textContent = n.isHost ? 'Du bist Host und wählst die Welt.' : `Der Host hat ${WORLDS[g.lobbyWorld]?.name || 'Grünland'} gewählt.`;
+    $('lobbyWorldHint').textContent = n.isHost ? 'Du bist Host und wählst die Welt. Gesperrte Welten musst du selbst freigeschaltet haben.' : `Der Host hat ${WORLDS[g.lobbyWorld]?.name || 'Grünland'} gewählt.`;
     this.refreshMenu();
   }
 
@@ -271,13 +280,17 @@ export class Hud {
     while (this.el.feed.children.length > 4) this.el.feed.lastChild.remove();
   }
 
-  gameOver(result, tokens) {
+  gameOver(result, tokens, unlocked = [], counted = false) {
     const g = this.g, p = g.player;
     $('resultTitle').textContent = result === 'win' ? 'Sieg!' : result === 'loss' ? 'Niederlage' : 'Unentschieden';
     const mine = g.score[p.team], theirs = g.score[1 - p.team];
     $('resultScore').textContent = `${mine} : ${theirs}`;
     $('resultStats').textContent = `Abschüsse ${p.kills} · Tode ${p.deaths}`;
     $('resultTokens').innerHTML = `<span class="coin"></span>+${tokens} Tokens (gesamt ${g.profile.tokens})`;
+    // unlocks: a new world, or how far the next one is
+    const pf = g.profile, next = Object.values(WORLDS).find((W) => !pf.worldAvailable(W.id));
+    $('resultUnlock').textContent = unlocked.length ? `🔓 Neue Welt freigeschaltet: ${unlocked.map((id) => WORLDS[id].name).join(', ')}!`
+      : counted && next ? `🔒 ${next.name}: ${pf.wins}/${next.unlock.wins} Siege` : '';
     $('btnAgain').textContent = g.mode === 'mp' ? 'Zur Lobby' : 'Nochmal';
     this.refreshMenu();
     this.showScreen('gameover');
@@ -291,11 +304,12 @@ export class Hud {
     const t = Math.max(0, Math.ceil(g.timeLeft));
     e.timer.textContent = `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
 
-    const z = g.zone;
-    let zs = 'Gipfel: neutral', zc = '';
-    if (g.zoneContested) { zs = 'Gipfel umkämpft'; zc = 'contested'; }
+    const z = g.zone, Z = g.world.zoneName || 'Gipfel';
+    let zs = `${Z}: neutral`, zc = '';
+    if (!z.found[p.team]) { zs = z.owner >= 0 && z.owner !== p.team ? `Gegner hält ${Z} – such sie!` : `${Z} suchen!`; zc = z.owner >= 0 && z.owner !== p.team ? 'red' : 'search'; }
+    else if (g.zoneContested) { zs = `${Z} umkämpft`; zc = 'contested'; }
     else if (g.zoneCapturing >= 0 && g.zoneCapturing !== z.owner) { zs = `Einnahme ${Math.round(z.progress * 100)}%`; zc = g.zoneCapturing === p.team ? 'blue' : 'red'; }
-    else if (z.owner >= 0) { zs = z.owner === p.team ? 'Gipfel gehalten' : 'Gegner hält Gipfel'; zc = z.owner === p.team ? 'blue' : 'red'; }
+    else if (z.owner >= 0) { zs = z.owner === p.team ? `${Z} gehalten` : `Gegner hält ${Z}`; zc = z.owner === p.team ? 'blue' : 'red'; }
     e.zone.textContent = zs; e.zone.className = zc;
 
     e.hpFill.style.width = `${p.hp / p.maxHp * 100}%`;
@@ -383,10 +397,12 @@ export class Hud {
     const img = this.mapImage, k = (HALF * 2) / img.width;
     c.drawImage(img, (-HALF - p.pos.x) * scale, (-HALF - p.pos.z) * scale, img.width * k * scale, img.height * k * scale);
     const toM = (x, z) => [(x - p.pos.x) * scale, (z - p.pos.z) * scale];
-    const [zx, zy] = toM(g.zone.x, g.zone.z);
-    c.strokeStyle = g.zone.owner === p.team ? '#4f8fff' : g.zone.owner >= 0 ? '#ff5f3f' : '#fff';
-    c.lineWidth = 2;
-    c.beginPath(); c.arc(zx, zy, g.zone.radius * scale, 0, Math.PI * 2); c.stroke();
+    if (g.zone.found[p.team]) { // a hidden flag appears on the map once the team has found it
+      const [zx, zy] = toM(g.zone.x, g.zone.z);
+      c.strokeStyle = g.zone.owner === p.team ? '#4f8fff' : g.zone.owner >= 0 ? '#ff5f3f' : '#fff';
+      c.lineWidth = 2;
+      c.beginPath(); c.arc(zx, zy, g.zone.radius * scale, 0, Math.PI * 2); c.stroke();
+    }
     // radiation zones (green) and armed nukes (red)
     for (const z of g.nukes.zones) {
       const st = g.nukes.strength(z);

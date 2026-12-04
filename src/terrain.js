@@ -1,9 +1,11 @@
 // Terrain: heightmap with hills, valleys, a river trench, ridges and boundary cliffs.
 // The map is point-symmetric around the origin so both teams get the same layout.
+// Worlds with layout 'city' (Geisterstadt) use a CityPlan instead: flat streets, ruins and rubble.
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { QUALITY, rockMaterial } from './gfx.js';
 import { mulberry32, smoothstep, ValueNoise } from './util.js';
+import { CityPlan, boxGeometry } from './city.js';
 
 export const HALF = 70;              // world spans -HALF..HALF on x and z
 export const RES = HALF * 2 + 1;     // 1 m grid spacing
@@ -17,6 +19,8 @@ export class Terrain {
     this.seed = world.seed;
     this.water = world.water;           // 'water' | 'ice' | 'none'
     this.noise = new ValueNoise(this.seed);
+    this.city = world.layout === 'city' ? new CityPlan(this.seed) : null;
+    this.spawns = this.city ? this.city.spawns : null; // null: the classic mirrored spawns
     this.heights = new Float32Array(RES * RES);
     for (let i = 0; i < RES; i++) {
       for (let j = 0; j < RES; j++) {
@@ -32,6 +36,7 @@ export class Terrain {
 
   // Analytic height function, symmetric under (x,z) -> (-x,-z).
   shape(x, z) {
+    if (this.city) return this.city.height(x, z, this.noise);
     const s = z < 0 ? -1 : 1;
     const xs = x * s, zs = z * s; // fold into the "south" half; zs >= 0
     const n = this.noise;
@@ -92,6 +97,7 @@ export class Terrain {
 
   // weights for grass, dirt, sand, rock at a point (0..1 each)
   splatAt(x, z) {
+    if (this.city) return this.city.splat(x, z, this.slopeAt(x, z), this.noise);
     const h = this.heightAt(x, z), slope = this.slopeAt(x, z);
     const v = this.noise.fbm(x * 0.08, z * 0.08, 3);
     const rock = smoothstep(0.5, 0.85, slope);
@@ -115,7 +121,8 @@ export class Terrain {
       splat.set(this.splatAt(x, z), k * 4);
       const v = this.noise.noise(x * 0.21, z * 0.21) * 0.12;
       const wet = smoothstep(WATER_LEVEL + 0.4, WATER_LEVEL - 0.3, this.heightAt(x, z)) * 0.35; // damp ground near water
-      colors.set([1 + v - wet, 1 + v - wet, 1 + v * 0.5 - wet], k * 3);
+      const t = this.city ? this.city.tint(x, z) : 1;
+      colors.set([(1 + v - wet) * t, (1 + v - wet) * t, (1 + v * 0.5 - wet) * t], k * 3);
     }
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     geo.setAttribute('splat', new THREE.BufferAttribute(splat, 4));
@@ -136,23 +143,41 @@ export class Terrain {
   }
 
   // ---- Colliders (rocks, crates, walls, tree trunks) ----
-  addCollider(x, z, r, h, box = null) {
-    const col = { x, z, r, base: this.heightAt(x, z) - 0.3, top: this.heightAt(x, z) + h, box };
+  // Vertical cylinders from base to top. bottom > 0 makes a raised collider (lintel above a door or window):
+  // bullets and sight stop there, but fighters and the nav grid walk underneath.
+  addCollider(x, z, r, h, box = null, bottom = 0) {
+    const g = this.heightAt(x, z);
+    const col = { x, z, r, base: bottom > 0 ? g + bottom : g - 0.3, top: g + h, box, raised: bottom > 0 };
     this.colliders.push(col);
-    const minI = Math.floor((x - r) / 4), maxI = Math.floor((x + r) / 4);
-    const minJ = Math.floor((z - r) / 4), maxJ = Math.floor((z + r) / 4);
-    for (let i = minI; i <= maxI; i++) for (let j = minJ; j <= maxJ; j++) {
-      const key = i * 1000 + j;
+    this.forCells(col, (key) => {
       if (!this.hash.has(key)) this.hash.set(key, []);
       this.hash.get(key).push(col);
-    }
+    });
     return col;
   }
 
+  forCells(col, fn) {
+    const minI = Math.floor((col.x - col.r) / 4), maxI = Math.floor((col.x + col.r) / 4);
+    const minJ = Math.floor((col.z - col.r) / 4), maxJ = Math.floor((col.z + col.r) / 4);
+    for (let i = minI; i <= maxI; i++) for (let j = minJ; j <= maxJ; j++) fn(i * 1000 + j);
+  }
+
   removeCollider(col) {
-    const drop = (arr) => { const i = arr.indexOf(col); if (i >= 0) arr.splice(i, 1); };
+    const drop = (arr) => { const i = arr?.indexOf(col) ?? -1; if (i >= 0) arr.splice(i, 1); };
     drop(this.colliders);
-    for (const arr of this.hash.values()) drop(arr);
+    this.forCells(col, (key) => drop(this.hash.get(key)));
+  }
+
+  // colliders that may overlap a circle of radius r around (x, z) (r up to 4 m)
+  collidersAround(x, z, out = []) {
+    out.length = 0;
+    const stamp = this.stamp = (this.stamp || 0) + 1; // a collider spanning several cells is listed once
+    const ci = Math.floor(x / 4), cj = Math.floor(z / 4);
+    for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) {
+      const arr = this.hash.get(i * 1000 + j);
+      if (arr) for (const c of arr) if (c.stamp !== stamp) { c.stamp = stamp; out.push(c); }
+    }
+    return out;
   }
 
   // the obstacle containing a 3D point (null for open air or bare ground)
@@ -192,6 +217,7 @@ export class Terrain {
   // All props are instanced so the whole map costs only a handful of draw calls.
   // Returns the crate spots; they become destructible boxes (see destructibles.js).
   populate(scene, tex) {
+    if (this.city) return this.populateCity(scene, tex);
     const rnd = mulberry32(this.seed * 31 + 5);
     const typeRnd = mulberry32(this.seed * 7 + 3);
     const items = { rock: [], crate: [], wall: [], tree: [] };
@@ -257,6 +283,112 @@ export class Terrain {
     return items.crate;
   }
 
+  // Geisterstadt: ruins, rubble, wrecks and the skyline around the map, from the CityPlan.
+  populateCity(scene, tex) {
+    const C = this.city, rnd = mulberry32(this.seed * 31 + 5);
+    const items = { rock: [], crate: [], wall: [], tree: [] };
+    for (const c of C.colliders) this.addCollider(c.x, c.z, c.r, c.top, null, c.bottom);
+    for (const p of C.pillars) {
+      this.addCollider(p.x, p.z, 0.5, p.h);
+      C.piece(p.x - 0.35, p.x + 0.35, -0.3, p.h, p.z - 0.35, p.z + 0.35, [0.8, 0.8, 0.78], p.h, 0.3);
+    }
+    for (const b of C.barriers) {
+      items.wall.push({ x: b.x, y: this.heightAt(b.x, b.z), z: b.z, a: b.a });
+      for (let t = -2.25 + 0.3; t <= 2.25 - 0.3; t += 0.55) this.addCollider(b.x + Math.cos(b.a) * t, b.z + Math.sin(b.a) * t, 0.38, 2.0);
+    }
+    for (const r of C.rocks) {
+      items.rock.push({ x: r.x, y: this.heightAt(r.x, r.z) - r.s * 0.2, z: r.z, a: r.a, scale: r.s, v: Math.floor(rnd() * 3) });
+      if (r.solid) this.addCollider(r.x, r.z, r.s * 1.05, r.s * 1.2);
+    }
+
+    // walls, columns and garden walls: one merged mesh with world-space UVs
+    const hash = (a, b) => { const v = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return v - Math.floor(v); };
+    for (const w of C.walls) {
+      const g = this.heightAt((w.x0 + w.x1) / 2, (w.z0 + w.z1) / 2);
+      w.g = g; w.y0 += g; w.y1 += g; w.k = 0.88 + hash(w.x0, w.z0) * 0.2;
+    }
+    const wallGeo = boxGeometry(C.walls, [0.25, 0.25], (p, n, w) => {
+      const ao = 0.5 + 0.5 * smoothstep(w.g - 0.3, w.g + 2.2, p[1]);
+      const soot = 1 - 0.5 * w.dmg * smoothstep(w.g + w.top - 1.6, w.g + w.top, p[1]);
+      const k = ao * soot * w.k;
+      return [w.tint[0] * k, w.tint[1] * k, w.tint[2] * k];
+    });
+    const walls = new THREE.Mesh(wallGeo, new THREE.MeshStandardMaterial({ map: tex.facade, vertexColors: true, roughness: 0.95 }));
+    walls.castShadow = walls.receiveShadow = true;
+    scene.add(walls);
+
+    // burnt-out cars and dead street lamps share one metal mesh
+    const metal = [];
+    const box = (x0, x1, y0, y1, z0, z1, col) => {
+      const g = this.heightAt((x0 + x1) / 2, (z0 + z1) / 2);
+      metal.push({ x0, x1, y0: y0 + g, y1: y1 + g, z0, z1, col });
+    };
+    for (const c of C.cars) {
+      const ax = c.along === 'x', L = c.len / 2, o = (rnd() - 0.5) * 0.4;
+      const rust = [0.32, 0.2, 0.14], paint = c.tint.map((v) => v * 0.45);
+      const B = (u0, u1, y0, y1, v0, v1, col) => (ax ? box(c.x + u0, c.x + u1, y0, y1, c.z + v0, c.z + v1, col) : box(c.x + v0, c.x + v1, y0, y1, c.z + u0, c.z + u1, col));
+      B(-L, L, 0.32, 0.95, -0.9, 0.9, rnd() < 0.5 ? rust : paint);
+      B(-1.1 + o, 0.9 + o, 0.95, 1.45, -0.8, 0.8, rust);
+      for (const [u, v] of [[-1.35, -0.8], [1.35, -0.8], [-1.35, 0.8], [1.35, 0.8]]) B(u - 0.3, u + 0.3, 0, 0.42, v - 0.14, v + 0.14, [0.08, 0.08, 0.08]);
+      for (const u of [-1.3, 0, 1.3]) this.addCollider(ax ? c.x + u : c.x, ax ? c.z : c.z + u, 0.95, 1.45);
+    }
+    for (const l of C.lamps) {
+      const dx = Math.round(Math.cos(l.a)), dz = Math.round(Math.sin(l.a)), grey = [0.35, 0.36, 0.36];
+      box(l.x - 0.08, l.x + 0.08, 0, 5.4, l.z - 0.08, l.z + 0.08, grey);
+      box(Math.min(l.x, l.x + dx * 1.4) - 0.05, Math.max(l.x, l.x + dx * 1.4) + 0.05, 5.25, 5.38, Math.min(l.z, l.z + dz * 1.4) - 0.05, Math.max(l.z, l.z + dz * 1.4) + 0.05, grey);
+      box(l.x + dx * 1.4 - 0.22, l.x + dx * 1.4 + 0.22, 5.1, 5.3, l.z + dz * 1.4 - 0.22, l.z + dz * 1.4 + 0.22, [0.2, 0.2, 0.2]);
+      this.addCollider(l.x, l.z, 0.2, 5.4);
+    }
+    if (metal.length) {
+      const m = new THREE.Mesh(boxGeometry(metal, [0.6, 0.6], (p, n, b) => b.col),
+        new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness: 0.3 }));
+      m.castShadow = m.receiveShadow = true;
+      scene.add(m);
+    }
+
+    // crates: keep doors, walls and spawns clear
+    const near = [];
+    for (const c of C.crates) {
+      if (C.doors.some((d) => Math.hypot(d.x - c.x, d.z - c.z) < 3.2)) continue;
+      if (C.spawns.some((s) => Math.hypot(s.x - c.x, s.z - c.z) < 6)) continue;
+      if (this.collidersAround(c.x, c.z, near).some((o) => !o.raised && Math.hypot(o.x - c.x, o.z - c.z) < o.r + 1.6)) continue;
+      items.crate.push({ x: c.x, y: this.heightAt(c.x, c.z), z: c.z, a: c.a, scale: 1, v: 0, type: c.type });
+    }
+
+    // skyline: ruined blocks along the border and tall towers in the haze; nothing to collide with
+    const outer = [];
+    const facade = (x0, x1, z0, z1, h) => {
+      outer.push({ x0, x1, y0: -1, y1: h, z0, z1 });
+      if (rnd() < 0.6) { const c = x1 - x0 > z1 - z0 ? [x0 + (x1 - x0) * rnd() * 0.5, z0] : [x0, z0 + (z1 - z0) * rnd() * 0.5];
+        outer.push({ x0: c[0], x1: Math.min(x1, c[0] + (x1 - x0) * 0.5 + 0.01), y0: h - 1, y1: h + 2 + rnd() * 4, z0: c[1], z1: Math.min(z1, c[1] + (z1 - z0) * 0.5 + 0.01) }); }
+    };
+    for (let s = 0; s < 4; s++) {
+      for (let u = -76; u < 76;) {
+        const len = 8 + Math.floor(rnd() * 4) * 2, h = 9 + rnd() * 14, d0 = 63.5 + rnd() * 1.5, d1 = 74;
+        if (s === 0) facade(u, u + len, d0, d1, h); else if (s === 1) facade(u, u + len, -d1, -d0, h);
+        else if (s === 2) facade(d0, d1, u, u + len, h); else facade(-d1, -d0, u, u + len, h);
+        u += len;
+      }
+    }
+    for (let k = 0; k < 16; k++) {
+      const a = (k / 16) * Math.PI * 2 + rnd() * 0.3, r = 100 + rnd() * 60, w = 12 + rnd() * 12, h = 22 + rnd() * 38;
+      const x = Math.cos(a) * r, z = Math.sin(a) * r;
+      outer.push({ x0: x - w / 2, x1: x + w / 2, y0: 0, y1: h, z0: z - w / 2, z1: z + w / 2 });
+      if (rnd() < 0.7) outer.push({ x0: x - w / 2, x1: x, y0: h - 1, y1: h + 3 + rnd() * 8, z0: z - w / 2, z1: z + w * (rnd() - 0.5) });
+    }
+    const sky = new THREE.Mesh(boxGeometry(outer, [1 / 8, 1 / 6.8], (p) => { const k = 0.55 + 0.45 * smoothstep(0, 14, p[1]); return [k * 0.92, k * 0.9, k * 0.86]; }),
+      new THREE.MeshStandardMaterial({ map: tex.facadeWin, vertexColors: true, roughness: 1 }));
+    sky.receiveShadow = true;
+    scene.add(sky);
+    // flat wasteland beyond the map so the menu camera never looks into the void
+    const ring = [[-400, 400, 70, 400], [-400, 400, -400, -70], [70, 400, -70, 70], [-400, -70, -70, 70]]
+      .map(([x0, x1, z0, z1]) => ({ x0, x1, y0: -1, y1: this.heightAt(69, 0) - 0.3, z0, z1 }));
+    scene.add(new THREE.Mesh(boxGeometry(ring, [0.05, 0.05], () => [0.42, 0.42, 0.41]), new THREE.MeshStandardMaterial({ map: tex.dirt, vertexColors: true, roughness: 1 })));
+
+    this.buildProps(scene, items, tex);
+    return items.crate;
+  }
+
   buildProps(scene, items, tex) {
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), s = new THREE.Vector3(), p = new THREE.Vector3();
     const inst = (geo, mat, list, fn, shadow = true) => {
@@ -305,6 +437,7 @@ export class Terrain {
     const wallMat = new THREE.MeshStandardMaterial({ map: tex.concrete, roughness: 0.9 });
     inst(wallGeo, wallMat, items.wall, (w) => { p.set(w.x, w.y + 0.9, w.z); e.set(0, -w.a, 0); s.set(1, 1, 1); });
 
+    if (this.world.tree === 'none') return;
     if (this.world.tree === 'cactus') {
       // saguaro-like cactus: ribbed trunk with two arms, merged into one geometry
       const parts = [];

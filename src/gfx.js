@@ -190,6 +190,12 @@ export function makeTextures(world) {
     for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
       const n = fbm(sandN, x, y, s), k = (y * s + x) * 4, g = rnd() * 18;
       for (let c = 0; c < 3; c++) d[k + c] = G.sand.base[c] + n * G.sand.n[c] + g;
+      if (G.sand.asphalt) {
+        // old asphalt: light aggregate grains, dark tar cracks
+        if (rnd() < 0.05) for (let c = 0; c < 3; c++) d[k + c] += 35;
+        const cr = 1 - Math.abs(sandN[1].sample(x / s * 32, y / s * 32) * 2 - 1);
+        if (cr > 0.965) for (let c = 0; c < 3; c++) d[k + c] *= 0.55;
+      }
       d[k + 3] = 255;
     }
   });
@@ -272,7 +278,54 @@ export function makeTextures(world) {
     }
   });
 
-  return { snowCaps: !!G.grass.sparkle, grass, rock, rockNormal, dirt, sand, wood, concrete, bark, waterNormal, metal, barrel, supply };
+  const out = { snowCaps: !!G.grass.sparkle, grass, rock, rockNormal, dirt, sand, wood, concrete, bark, waterNormal, metal, barrel, supply };
+  if (world.layout === 'city') Object.assign(out, cityTextures());
+  return out;
+}
+
+// Geisterstadt walls. facade: 4 x 4 m of weathered plaster that has fallen off in patches and shows the
+// brickwork, with rain streaks; tinted per building by vertex colour. facadeWin: 8 x 6.8 m of a far-away
+// block with four empty or boarded-up windows, for the skyline.
+function cityTextures() {
+  const S = 256, r = mulberry32(171), n = octaves(173, [4, 8, 16, 32, 64]);
+  const brick = (x, y) => {                       // 64 px per metre: bricks 0.25 x 0.07 m
+    const row = Math.floor(y / 4.5), bx = x + (row % 2) * 8;
+    const mortar = y % 4.5 < 1 || bx % 16 < 1;
+    const id = Math.floor(bx / 16) * 31 + row * 17, v = 0.85 + (Math.sin(id * 12.9) * 0.5 + 0.5) * 0.3;
+    return mortar ? [150, 144, 132] : [148 * v, 78 * v, 58 * v];
+  };
+  const streaks = Float32Array.from({ length: S }, () => r());
+  const facade = canvasTexture(S, (d, s) => {
+    for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
+      const k = (y * s + x) * 4, f = fbm(n, x, y, s), yy = s - 1 - y; // canvas y runs down, v runs up
+      const patch = n[1].sample(x / s * 8, y / s * 8) * 0.7 + n[3].sample(x / s * 32, y / s * 32) * 0.3;
+      let c;
+      if (patch > 0.67) c = brick(x, yy);
+      else {
+        const v = 172 + (f - 0.5) * 70;
+        c = [v, v * 0.97, v * 0.9];
+        if (patch > 0.63) c = c.map((q) => q * 0.78); // broken plaster edge
+      }
+      const streak = streaks[x] > 0.86 ? 1 - 0.22 * n[2].sample(x / s * 16, y / s * 16) * (yy / s) : 1; // rain runs down
+      const dirt = 0.72 + f * 0.35;
+      for (let q = 0; q < 3; q++) d[k + q] = Math.min(255, c[q] * streak * dirt);
+      d[k + 3] = 255;
+    }
+  });
+  const facadeWin = canvasTexture(S, (d, s) => {
+    for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
+      const k = (y * s + x) * 4, f = fbm(n, x, y, s);
+      const cx = x % 128, cy = y % 128, win = Math.floor(x / 128) + Math.floor(y / 128) * 2;
+      let v = 165 + (f - 0.5) * 70, c = [v, v * 0.97, v * 0.92];
+      if (cx > 34 && cx < 94 && cy > 30 && cy < 100) {
+        c = win === 1 ? [92 + f * 30, 70 + f * 20, 48] : [22 + f * 20, 22 + f * 20, 24 + f * 20]; // boarded up or empty
+        if (win === 1 && (cy - 30) % 14 < 2) c = c.map((q) => q * 0.6);
+      } else if (cy >= 100 && cy < 106 && cx > 28 && cx < 100) c = c.map((q) => q * 0.75); // sill
+      for (let q = 0; q < 3; q++) d[k + q] = c[q];
+      d[k + 3] = 255;
+    }
+  });
+  return { facade, facadeWin };
 }
 
 // ---------- sky + lighting ----------

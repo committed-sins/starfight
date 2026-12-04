@@ -1,8 +1,8 @@
 // Coarse navigation grid with slope-aware A* for the bots.
 import { HALF, PLAY_LIMIT, MAX_GRADE } from './terrain.js';
 
-const CELL = 2;
-const N = (HALF * 2) / CELL;
+export const CELL = 2;
+export const N = (HALF * 2) / CELL;
 
 export class NavGrid {
   constructor(terrain) {
@@ -21,7 +21,8 @@ export class NavGrid {
 
   isOpen(x, z) {
     if (Math.max(Math.abs(x), Math.abs(z)) >= PLAY_LIMIT - 1) return false;
-    for (const c of this.t.colliders) if ((c.x - x) ** 2 + (c.z - z) ** 2 < (c.r + 0.9) ** 2) return false;
+    // raised colliders (lintels above doors and windows) are walked under
+    for (const c of this.t.collidersAround(x, z, this.near ||= [])) if (!c.raised && (c.x - x) ** 2 + (c.z - z) ** 2 < (c.r + 0.9) ** 2) return false;
     return true;
   }
 
@@ -55,6 +56,30 @@ export class NavGrid {
     return g <= MAX_GRADE * 0.85;
   }
 
+  // Walking distance in metres from (x, z) to every cell (Infinity where unreachable), e.g. to check that
+  // a spot is equally far from both spawns.
+  distanceField(x, z) {
+    const [si, sj] = this.nearestOpen(...this.cellOf(x, z));
+    const dist = new Float32Array(N * N).fill(Infinity);
+    const heap = new MinHeap();
+    dist[si * N + sj] = 0; heap.push(si * N + sj, 0);
+    while (heap.size) {
+      const cur = heap.pop(), ci = (cur / N) | 0, cj = cur % N;
+      for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
+        if (!di && !dj) continue;
+        const ni = ci + di, nj = cj + dj;
+        if (ni < 0 || nj < 0 || ni >= N || nj >= N) continue;
+        const nk = ni * N + nj;
+        if (!this.open[nk]) continue;
+        if (di && dj && (!this.open[ci * N + nj] || !this.open[ni * N + cj])) continue;
+        const d = (di && dj ? 1.414 : 1) * CELL;
+        if (!this.canStep(cur, nk, d)) continue;
+        if (dist[cur] + d < dist[nk]) { dist[nk] = dist[cur] + d; heap.push(nk, dist[nk]); }
+      }
+    }
+    return dist;
+  }
+
   // Returns array of {x,z} waypoints, or null.
   findPath(sx, sz, gx, gz) {
     let [si, sj] = this.nearestOpen(...this.cellOf(sx, sz));
@@ -67,7 +92,7 @@ export class NavGrid {
     g[start] = 0;
     heap.push(start, 0);
     let iter = 0;
-    while (heap.size && iter++ < 6000) {
+    while (heap.size && iter++ < 12000) {
       const cur = heap.pop();
       if (cur === goal) break;
       if (closed[cur]) continue;

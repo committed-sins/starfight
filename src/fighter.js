@@ -256,7 +256,7 @@ export class Fighter {
     // obstacle push-out (can stand on top of low cover by jumping)
     for (let pass = 0; pass < 2; pass++) {
       for (const c of terrain.collidersNear(this.pos.x, this.pos.z)) {
-        if (this.pos.y > c.top - 0.05) continue;
+        if (this.pos.y > c.top - 0.05 || c.raised) continue; // on top of it, or a lintel overhead
         const dx = this.pos.x - c.x, dz = this.pos.z - c.z;
         const d = Math.hypot(dx, dz), min = c.r + RADIUS;
         if (d < min && d > 1e-4) { this.pos.x = c.x + dx / d * min; this.pos.z = c.z + dz / d * min; }

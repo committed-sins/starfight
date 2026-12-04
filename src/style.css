@@ -200,6 +200,10 @@ body.ready #btnStart { opacity: 1; pointer-events: auto; }
 .seg.worldSel { margin-top: 6px; }
 .seg.worldSel.locked button { pointer-events: none; opacity: .55; }
 .seg.worldSel.locked button.on { opacity: 1; }
+.seg.worldSel { flex-wrap: wrap; justify-content: center; }
+.seg button.lockedWorld { opacity: .5; background: rgba(255,255,255,.06); }
+#zoneStatus.search { color: #ffd040; }
+.unlock { font-weight: 700; color: #ffd36a; min-height: 1em; }
 .sliders { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; }
 .sliders .sens input { width: 130px; }
 .musicOff { font-size: 11px; opacity: .7; width: 22px; text-align: left; }

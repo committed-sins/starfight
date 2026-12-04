@@ -40,6 +40,13 @@ Im Startbildschirm wählbar, im Mehrspieler bestimmt der Host die Welt in der Lo
 - **Grünland**: Wiesen, Kiefern, Fluss mit Furten, Vogelstimmen.
 - **Wüste**: Dünen und roter Fels, Kakteen, ausgetrocknetes Flussbett, Staub in der Luft, heulender Wind.
 - **Winter**: Schnee, verschneite Kiefern, zugefrorener Fluss (begehbar), Schneefall, kalter Wind.
+- **Geisterstadt** (muss freigeschaltet werden): eine ganz andere Karte, eine verlassene Stadt. Straßen voller Autowracks und Barrikaden, Ruinen ohne Dach mit Türen, Fenstern und eingestürzten Mauern, ein Parkplatz, verwilderte Parks, in der Mitte eine alte Fabrikhalle, ringsum Hochhausruinen im Dunst. Die Karte ist nicht spiegelgleich, die beiden Teams starten an verschiedenen Ecken.
+
+### Geisterstadt: die versteckte Flagge
+
+Statt des Gipfels gibt es in der Geisterstadt eine Flagge, die jedes Match an einem anderen Ort steht. Wo, weiß am Anfang niemand: Erst wenn jemand aus deinem Team sie sieht, erscheint sie auf der Karte. Alle möglichen Verstecke sind zu Fuß gleich weit von beiden Startpunkten entfernt, so hat kein Team einen Vorteil. Hält der Gegner die Flagge 15 Sekunden lang, siehst du, wo sie ist, und nach 100 Sekunden wird sie für alle angezeigt. Die Flagge zählt nur, wenn du freie Sicht auf sie hast, hinter einer Mauer bist du nicht „drin“. Durch Fenster kannst du schießen, durch eingestürzte Mauern springen.
+
+**Freischalten**: 3 Siege auf Normal oder Schwer gegen Bots oder im Mehrspieler. Im Menü steht der Stand neben dem Schloss (z. B. „🔒 Geisterstadt 1/3“). Im Mehrspieler reicht es, wenn der Host sie freigeschaltet hat.
 
 ## Zerstörbare Kisten
 
@@ -114,7 +121,8 @@ Die Empfindlichkeit fürs Umsehen, die Lautstärke und die Musik lassen sich im 
 | `src/combat.js` | Geschosse, Granaten, Explosionen, Effekte |
 | `src/nuke.js` | Atombombe: Aufladung, Wurf, Pilzwolke, Strahlungszone |
 | `src/destructibles.js` | Zerstörbare Kisten, Fässer, Trümmer, Sanitätspakete |
-| `src/worlds.js` | Welten: Licht, Himmel, Boden, Pflanzen, Wasser, Wetter |
+| `src/worlds.js` | Welten: Licht, Himmel, Boden, Pflanzen, Wasser, Wetter, Freischaltung |
+| `src/city.js` | Geisterstadt: Stadtplan, Ruinen, Wracks, Skyline, faire Flaggenverstecke |
 | `src/audio.js` | Prozeduraler Sound mit Raumklang und Wind (Web Audio API) |
 | `src/music.js` | Prozedurale Hintergrundmusik (Sequencer, je Welt eigene Tonart) |
 | `src/bot.js` | Bot-KI: Ziele, Höhe und Deckung suchen, Zielen mit Reaktionszeit |

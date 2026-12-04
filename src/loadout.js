@@ -1,4 +1,5 @@
 // Weapons, equipment, camo, tokens and the shop. Progress is stored in localStorage.
+import { WORLDS } from './worlds.js';
 
 export const WEAPONS = {
   rifle: {
@@ -90,17 +91,31 @@ export class Profile {
     this.difficulty = d.difficulty ?? 'normal';
     this.world = d.world ?? 'green';
     this.name = d.name ?? '';
+    this.unlocks = new Set(d.unlocks ?? []); // earned unlocks (world ids)
+    this.wins = d.wins ?? 0;                  // wins that count towards unlocks
     this.cheat = false;                      // weekly test code active: everything usable, never saved
   }
   // owned, or lent by the test code (shop items)
   has(id) { return !!this.cheat || this.owned.has(id); }
-  // locked content such as worlds that must be earned first
-  isUnlocked(id) { return !!this.cheat || this.unlocks?.has(id); }
   save() {
     localStorage.setItem(KEY, JSON.stringify({
       tokens: this.tokens, owned: [...this.owned], weapon: this.weapon, camo: this.camo,
       gear: [...this.gear], difficulty: this.difficulty, world: this.world, name: this.name,
+      unlocks: [...this.unlocks], wins: this.wins,
     }));
+  }
+  // Locked content (e.g. the Geisterstadt) is only ever checked through this; the weekly test code sets cheat.
+  isUnlocked(id) { return !!this.cheat || this.unlocks?.has(id); }
+  worldAvailable(id) { const W = WORLDS[id]; return !!W && (!W.unlock || this.isUnlocked(id)); }
+  // Count a match towards unlocks. Returns the ids it unlocked.
+  progress(countsAsWin) {
+    if (countsAsWin) this.wins++;
+    const fresh = [];
+    for (const W of Object.values(WORLDS)) {
+      if (W.unlock && !this.unlocks.has(W.id) && this.wins >= W.unlock.wins) { this.unlocks.add(W.id); fresh.push(W.id); }
+    }
+    this.save();
+    return fresh;
   }
   price(id) { return (WEAPONS[id] || GEAR[id] || SPECIAL[id] || CAMOS[id]).price; }
   buy(id) {

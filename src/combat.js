@@ -271,11 +271,15 @@ export class Combat {
       g.vel.y -= G * h;
       const nx = g.pos.x + g.vel.x * h, ny = g.pos.y + g.vel.y * h, nz = g.pos.z + g.vel.z * h;
       if (this.t.solidAt(nx, ny, nz)) {
-        // bounce: reflect against approximate terrain normal
-        const e = 0.5;
-        const n = new THREE.Vector3(
-          this.t.heightAt(nx - e, nz) - this.t.heightAt(nx + e, nz), 2 * e,
-          this.t.heightAt(nx, nz - e) - this.t.heightAt(nx, nz + e)).normalize();
+        // bounce: off the side of an obstacle (wall, crate) or against the approximate terrain normal
+        const e = 0.5, col = this.t.colliderAt(nx, ny, nz);
+        const n = col && ny < col.top - 0.15 && ny > col.base + 0.15
+          ? new THREE.Vector3(g.pos.x - col.x, 0, g.pos.z - col.z).normalize()
+          : col && ny >= col.top - 0.15 ? new THREE.Vector3(0, 1, 0)
+          : col ? new THREE.Vector3(0, -1, 0)
+          : new THREE.Vector3(
+            this.t.heightAt(nx - e, nz) - this.t.heightAt(nx + e, nz), 2 * e,
+            this.t.heightAt(nx, nz - e) - this.t.heightAt(nx, nz + e)).normalize();
         const vn = g.vel.dot(n);
         if (vn < 0) { g.vel.addScaledVector(n, -1.4 * vn); if (vn < -2) this.game.audio?.bounce(g.pos, -vn); }
         g.vel.multiplyScalar(0.45);

@@ -16,6 +16,7 @@ import { WORLDS } from './worlds.js';
 import { Destructibles } from './destructibles.js';
 import { GameAudio } from './audio.js';
 import { Nukes, NUKE } from './nuke.js';
+import { flagSpots } from './city.js';
 
 const BOT_NAMES = [['Falke', 'Kobra', 'Adler'], ['Viper', 'Wolf', 'Luchs']];
 
@@ -53,8 +54,9 @@ class Game {
     this.audio = new GameAudio();
     this.profile = new Profile();
     this.texCache = {};
-    // Control zone on the hill top
-    this.zone = { x: 0, z: 0, radius: 7, owner: -1, progress: 0 };
+    // Control zone: on the hill top, or (Geisterstadt) a hidden flag that moves every match
+    this.zone = { x: 0, z: 0, y: 0, radius: 7, owner: -1, progress: 0, spot: -1, found: [true, true], searched: [new Set(), new Set()], held: [0, 0] };
+    if (!this.profile.worldAvailable(this.profile.world)) { this.profile.world = 'green'; this.profile.save(); }
     this.loadWorld(this.profile.world);
 
     this.combat = new Combat(this.scene, this.terrain, this);
@@ -134,6 +136,8 @@ class Game {
     this.nav = null;
     this.boxes = new Destructibles(this, g, this.terrain, tex, spots);
     this.nav = new NavGrid(this.terrain);
+    this.flagSpots = this.terrain.city ? flagSpots(this.terrain, this.nav) : null;
+    this.zone.radius = W.zoneRadius || 7;
     this.grass = makeGrass(this.terrain, Math.round(QUALITY.grass * W.grass), (x, z) => {
       if (this.terrain.collidersNear(x, z).some((c) => (c.x - x) ** 2 + (c.z - z) ** 2 < (c.r + 0.2) ** 2)) return 0;
       return this.terrain.splatAt(x, z)[0];
@@ -159,35 +163,76 @@ class Game {
 
   buildZoneMesh(parent) {
     const z = this.zone;
-    const y = this.terrain.heightAt(z.x, z.z);
-    // ring of posts and a flag mark the hill top
+    // ring of posts and a flag mark the zone; placeZone moves them
     const postGeo = new THREE.CylinderGeometry(0.06, 0.08, 0.9, 6);
     const postMat = new THREE.MeshStandardMaterial({ color: 0xdedede, roughness: 0.6 });
-    const n = 20;
-    const posts = new THREE.InstancedMesh(postGeo, postMat, n);
-    const m = new THREE.Matrix4();
-    for (let i = 0; i < n; i++) {
-      const a = i / n * Math.PI * 2, x = z.x + Math.cos(a) * z.radius, zz = z.z + Math.sin(a) * z.radius;
-      m.makeTranslation(x, this.terrain.heightAt(x, zz) + 0.4, zz);
-      posts.setMatrixAt(i, m);
-    }
-    posts.castShadow = true;
+    const posts = new THREE.InstancedMesh(postGeo, postMat, 20);
+    posts.castShadow = true; posts.frustumCulled = false;
     const ringGeo = new THREE.RingGeometry(z.radius - 0.12, z.radius + 0.12, 96);
     ringGeo.rotateX(-Math.PI / 2);
-    const rp = ringGeo.attributes.position;
-    for (let i = 0; i < rp.count; i++) rp.setY(i, this.terrain.heightAt(rp.getX(i) + z.x, rp.getZ(i) + z.z) + 0.06);
     const ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7, depthWrite: false }));
-    ring.position.set(z.x, 0, z.z);
+    ring.frustumCulled = false;
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 6), new THREE.MeshStandardMaterial({ color: 0xcccccc, metalness: 0.8, roughness: 0.3 }));
-    pole.position.set(z.x, y + 3, z.z);
     pole.castShadow = true;
     const flagGeo = new THREE.PlaneGeometry(1.6, 1, 12, 4); flagGeo.translate(0.8, 0, 0);
     const flag = new THREE.Mesh(flagGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, side: THREE.DoubleSide, roughness: 0.8 }));
-    flag.position.set(z.x + 0.05, y + 5.4, z.z);
     flag.castShadow = true;
     this.flagBase = flagGeo.attributes.position.array.slice();
-    this.zoneMeshes = { ring, flag };
+    this.ringBase = ringGeo.attributes.position.array.slice();
+    this.zoneMeshes = { posts, ring, pole, flag };
     parent.add(posts, ring, pole, flag);
+    this.placeZone(this.flagSpots ? 0 : -1);
+  }
+
+  // Put the zone on the hill top (i = -1) or on hidden flag spot i (Geisterstadt). A hidden flag starts unfound.
+  placeZone(i) {
+    const z = this.zone, s = this.flagSpots?.[i], t = this.terrain;
+    z.spot = s ? i : -1; z.x = s ? s.x : 0; z.z = s ? s.z : 0;
+    const y = z.y = t.heightAt(z.x, z.z);
+    z.found = [!s, !s]; z.searched = [new Set(), new Set()]; z.held = [0, 0]; z.revealed = false;
+    const { posts, ring, pole, flag } = this.zoneMeshes;
+    const m = new THREE.Matrix4();
+    for (let k = 0; k < 20; k++) {
+      const a = k / 20 * Math.PI * 2, x = z.x + Math.cos(a) * z.radius, zz = z.z + Math.sin(a) * z.radius, py = t.heightAt(x, zz);
+      // posts that would stand in or behind a wall are left out
+      if (s && !t.lineOfSight(z.x, y + 0.6, z.z, x, py + 0.6, zz)) m.makeScale(0, 0, 0); else m.makeTranslation(x, py + 0.4, zz);
+      posts.setMatrixAt(k, m);
+    }
+    posts.instanceMatrix.needsUpdate = true;
+    const rp = ring.geometry.attributes.position, b = this.ringBase;
+    for (let k = 0; k < rp.count; k++) rp.setY(k, t.heightAt(b[k * 3] + z.x, b[k * 3 + 2] + z.z) + 0.06);
+    rp.needsUpdate = true;
+    ring.position.set(z.x, 0, z.z);
+    pole.position.set(z.x, y + 3, z.z);
+    flag.position.set(z.x + 0.05, y + 5.4, z.z);
+  }
+
+  // Hidden flag: a team finds it when one of its fighters sees it (or walks close). It is revealed anyway when
+  // the other team has held it for 15 s, and for everyone after 100 s, so no match stalls.
+  updateFlagSearch(dt) {
+    const z = this.zone, t = this.terrain;
+    if (z.spot < 0) return;
+    if (!z.revealed && MATCH.duration - this.timeLeft > 100) { z.revealed = true; for (let k = 0; k < 2; k++) if (!z.found[k]) this.flagFound(k, 'time'); }
+    for (let team = 0; team < 2; team++) {
+      if (!z.found[team] && z.owner === 1 - team) { z.held[team] += dt; if (z.held[team] > 15) this.flagFound(team, 'held'); }
+      for (const f of this.fighters) {
+        if (f.team !== team || !f.alive) continue;
+        this.flagSpots.forEach((s, i) => { if (Math.hypot(s.x - f.pos.x, s.z - f.pos.z) < 9) z.searched[team].add(i); });
+        if (z.found[team]) continue;
+        const d = Math.hypot(f.pos.x - z.x, f.pos.z - z.z);
+        // found once someone looks at it (in the field of view up to 30 m, any direction up to 9 m; clear line to the lower pole)
+        const ang = Math.abs(angleDiff(f.facing, Math.atan2(z.z - f.pos.z, z.x - f.pos.x)));
+        if ((d < 9 || (d < 30 && ang < 0.9)) && t.lineOfSight(f.pos.x, f.eyeY, f.pos.z, z.x, z.y + 2, z.z)) this.flagFound(team, 'seen');
+      }
+    }
+  }
+
+  flagFound(team, why) {
+    if (this.zone.found[team]) return;
+    this.zone.found[team] = true;
+    if (team !== this.player.team || this.state !== 'play') return;
+    this.hud.toast(why === 'held' ? 'Der Gegner hält die Flagge – jetzt siehst du, wo!' : why === 'time' ? 'Die Flagge ist jetzt auf der Karte markiert.' : 'Flagge entdeckt!');
+    this.audio.zone(true);
   }
 
   // ---------------- roster (who is in the match, who controls whom) ----------------
@@ -298,9 +343,9 @@ class Game {
 
   hostStartMatch() {
     if (!this.net?.isHost) return;
-    this.net.send({ t: 'start', world: this.profile.world });
     this.loadWorld(this.profile.world);
     this.beginPlay(true);
+    this.net.send({ t: 'start', world: this.profile.world, flag: this.zone.spot });
   }
 
   onNet(m) {
@@ -319,7 +364,7 @@ class Game {
         this.hud.lobby();
         if (m.state === 'play' && this.state !== 'play' && this.state !== 'paused') { this.loadWorld(m.world); this.beginPlay(true); }
         break;
-      case 'start': this.loadWorld(m.world); this.beginPlay(true); break;
+      case 'start': this.netFlag = m.flag; this.loadWorld(m.world); this.beginPlay(true); break;
       case 'box': this.boxes.remoteHit(m.i, m.d, this.byId.get(m.id)); break;
       case 'pick': this.boxes.remotePick(m.i); break;
       case 's':
@@ -342,6 +387,7 @@ class Game {
         if (n.isHost) break;
         this.score = m.score; this.timeLeft = m.tl;
         this.zone.owner = m.zo; this.zone.progress = m.zp; this.zoneContested = m.zc; this.zoneCapturing = m.zk;
+        if (this.flagSpots && Number.isInteger(m.fi) && m.fi !== this.zone.spot && this.flagSpots[m.fi]) this.placeZone(m.fi);
         break;
       case 'end': if (this.state === 'play' || this.state === 'paused') this.endMatch(m.won); break;
       case 'full': this.hud.netError('Der Raum ist voll (maximal 6 Spieler).'); this.leaveRoom(); break;
@@ -360,7 +406,7 @@ class Game {
 
   sendGameState() {
     const z = this.zone;
-    this.net.send({ t: 'gs', score: this.score, tl: +this.timeLeft.toFixed(1), zo: z.owner, zp: +z.progress.toFixed(2), zc: !!this.zoneContested, zk: this.zoneCapturing ?? -1 });
+    this.net.send({ t: 'gs', score: this.score, tl: +this.timeLeft.toFixed(1), zo: z.owner, zp: +z.progress.toFixed(2), zc: !!this.zoneContested, zk: this.zoneCapturing ?? -1, fi: z.spot });
   }
 
   applyState(f, a) {
@@ -393,6 +439,8 @@ class Game {
   }
 
   spawnPoint(team) {
+    const sp = this.terrain.spawns?.[team];
+    if (sp) return { x: sp.x + (Math.random() - 0.5) * 6, z: sp.z + (Math.random() - 0.5) * 4 };
     const s = team === 0 ? 1 : -1;
     return { x: (Math.random() - 0.5) * 8, z: s * (55 + (Math.random() - 0.5) * 4) };
   }
@@ -402,6 +450,11 @@ class Game {
     this.timeLeft = MATCH.duration;
     this.zone.owner = -1; this.zone.progress = 0;
     this.zoneTick = 0;
+    // the host (or a solo game) picks where the flag hides; guests use the host's choice
+    if (this.flagSpots) {
+      const i = this.isAuthority() ? Math.floor(Math.random() * this.flagSpots.length) : this.netFlag;
+      this.placeZone(this.flagSpots[i] ? i : 0);
+    } else this.placeZone(-1);
     for (const f of this.fighters) {
       const p = this.spawnPoint(f.team);
       f.spawn(p.x, p.z, this.terrain);
@@ -470,6 +523,7 @@ class Game {
   start() {
     if (this.mode === 'mp') { this.hostStartMatch(); return; }
     this.setupSolo();
+    if (!this.profile.worldAvailable(this.profile.world)) this.profile.world = 'green';
     this.loadWorld(this.profile.world);
     this.beginPlay(true);
   }
@@ -618,7 +672,13 @@ class Game {
   updateZone(dt, time) {
     const z = this.zone;
     const inside = [0, 0];
-    for (const f of this.fighters) if (f.alive && Math.hypot(f.pos.x - z.x, f.pos.z - z.z) < z.radius) inside[f.team]++;
+    // a hidden flag stands among walls: being near is not enough, you need a clear line to the flag
+    const hidden = z.spot >= 0;
+    for (const f of this.fighters) {
+      if (!f.alive || Math.hypot(f.pos.x - z.x, f.pos.z - z.z) >= z.radius) continue;
+      if (hidden && !this.terrain.lineOfSight(z.x, z.y + 1, z.z, f.pos.x, f.pos.y + 1, f.pos.z)) continue;
+      inside[f.team]++;
+    }
     const contested = inside[0] && inside[1];
     const only = inside[0] && !inside[1] ? 0 : inside[1] && !inside[0] ? 1 : -1;
     if (only >= 0) {
@@ -833,7 +893,7 @@ class Game {
         if (this.net.isHost) { this.gsT -= dt; if (this.gsT <= 0) { this.gsT = 0.25; this.sendGameState(); } }
       }
       this.visTimer -= dt;
-      if (this.visTimer <= 0) { this.visTimer = 0.1; this.updateVisibility(time); }
+      if (this.visTimer <= 0) { this.visTimer = 0.1; this.updateVisibility(time); this.updateFlagSearch(0.1); }
       this.updatePlayer(dt, time);
       for (const b of this.bots) b.update(dt, time);
       for (const f of this.fighters) {
@@ -918,8 +978,11 @@ class Game {
     const result = won === -1 ? 'draw' : won === team ? 'win' : 'loss';
     const mul = this.mode === 'mp' ? 1.2 : (DIFFICULTY[this.profile.difficulty] || DIFFICULTY.normal).tokenMul;
     const tokens = this.testMode && !this.net ? 0 : this.profile.reward(result, this.player.kills, mul);
+    // wins against bots on Normal/Schwer and in multiplayer count towards locked worlds (not in test mode)
+    const counts = result === 'win' && !this.testMode && !this.profile.cheat && (this.mode === 'mp' || this.profile.difficulty !== 'easy');
+    const unlocked = this.profile.progress(counts);
     this.audio.matchEnd(result);
-    this.hud.gameOver(result, tokens);
+    this.hud.gameOver(result, tokens, unlocked, counts);
   }
 }
 

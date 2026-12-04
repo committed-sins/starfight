@@ -24,7 +24,7 @@ export class BotBrain {
     this.f.spreadMul = diff.spreadMul; // bots scatter more than the player
   }
 
-  reset() { this.path = []; this.goal = null; this.target = null; this.lastSeen = null; this.mode = 'advance'; }
+  reset() { this.path = []; this.goal = null; this.target = null; this.lastSeen = null; this.mode = 'advance'; this.search = -1; }
 
   update(dt, time) {
     const f = this.f, g = this.game;
@@ -149,9 +149,11 @@ export class BotBrain {
 
     // pick mode
     const prevMode = this.mode;
-    if (f.hp < 35 && best) this.mode = 'retreat';
-    else if (best) this.mode = 'fight';
-    else if (this.lastSeen && time - this.lastSeenAt < 5) this.mode = 'hunt';
+    // hidden flag: enemies far away down a street are shot at on the move, but do not stop the search
+    const hiddenFlag = g.zone.spot >= 0, roam = hiddenFlag && best && bestD > 22;
+    if (f.hp < 35 && best && !roam) this.mode = 'retreat';
+    else if (best && !roam) this.mode = 'fight';
+    else if (this.lastSeen && time - this.lastSeenAt < 5 && (!hiddenFlag || this.lastSeen.distanceTo(f.pos) < 20)) this.mode = 'hunt';
     else this.mode = 'advance';
 
     if (this.mode !== prevMode) { this.repathIn = 0; f.crouch = this.mode === 'fight' && bestD > 18 && Math.random() < 0.4; }
@@ -176,6 +178,13 @@ export class BotBrain {
 
   objective() {
     const g = this.game, z = g.zone;
+    if (z.spot >= 0) {
+      // hidden flag: search the possible spots until the team has seen it, then fight for it
+      if (!z.found[this.f.team]) return this.searchGoal();
+      if (Math.random() < 0.25) { const a = Math.random() * Math.PI * 2, r = z.radius + 3 + Math.random() * 6; return { x: z.x + Math.cos(a) * r, z: z.z + Math.sin(a) * r }; }
+      const a = Math.random() * Math.PI * 2, r = Math.random() * z.radius * 0.6;
+      return { x: z.x + Math.cos(a) * r, z: z.z + Math.sin(a) * r };
+    }
     // mostly contest the hill; sometimes flank via the fords
     if (Math.random() < 0.25) {
       const side = Math.random() < 0.5 ? -1 : 1;
@@ -185,11 +194,29 @@ export class BotBrain {
     return { x: z.x + Math.cos(a) * r, z: z.z + Math.sin(a) * r };
   }
 
+  // Next spot to search: the nearest one nobody of the team has checked, avoiding the ones teammates head for.
+  searchGoal() {
+    const g = this.game, f = this.f, done = g.zone.searched[f.team], spots = g.flagSpots;
+    if (this.search >= 0 && !done.has(this.search)) return spots[this.search];
+    const taken = new Set(g.bots.filter((b) => b !== this && b.f.team === f.team).map((b) => b.search));
+    let best = -1, bd = Infinity;
+    spots.forEach((s, i) => {
+      if (done.has(i)) return;
+      const d = Math.hypot(s.x - f.pos.x, s.z - f.pos.z) * (0.75 + Math.random() * 0.5) * (taken.has(i) ? 1.8 : 1);
+      if (d < bd) { bd = d; best = i; }
+    });
+    this.search = best;
+    return best >= 0 ? spots[best] : this.randomNear(f.pos.x, f.pos.z, 20);
+  }
+
   // Sample nearby spots, prefer higher ground and a good firing distance with LOS.
   findFightSpot(enemy) {
     const f = this.f, t = this.game.terrain;
     let best = { x: f.pos.x, z: f.pos.z }, bestS = -Infinity;
     const want = f.weapon.pellets ? 7 : 18; // preferred distance: shotguns close in
+    // hidden flag (Geisterstadt): fights happen anywhere in the streets, so drift towards the flag (or the
+    // spot being searched) while fighting instead of holding position forever
+    const z = this.game.zone, anchor = z.spot < 0 ? null : z.found[f.team] ? z : this.search >= 0 ? this.game.flagSpots[this.search] : null;
     for (let k = 0; k < 10; k++) {
       const a = Math.random() * Math.PI * 2, r = 2 + Math.random() * 6;
       const x = THREE.MathUtils.clamp(f.pos.x + Math.cos(a) * r, -PLAY_LIMIT + 2, PLAY_LIMIT - 2);
@@ -197,6 +224,7 @@ export class BotBrain {
       const h = t.heightAt(x, z);
       const d = Math.hypot(enemy.pos.x - x, enemy.pos.z - z);
       let s = (h - enemy.pos.y) * 0.8 - Math.abs(d - want) * 0.15 - (t.isWater(x, z) ? 5 : 0);
+      if (anchor) s -= Math.hypot(anchor.x - x, anchor.z - z) * 0.25;
       if (t.lineOfSight(x, h + 1.6, z, enemy.pos.x, enemy.pos.y + enemy.chestH, enemy.pos.z)) s += 3;
       if (s > bestS) { bestS = s; best = { x, z }; }
     }

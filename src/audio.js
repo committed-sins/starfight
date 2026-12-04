@@ -24,6 +24,9 @@ const WINDS = {
     whistle: [430, 655], whistleQ: 14, whistleFrom: 0.62, whistleVol: 0.9, surface: { f: 5200, vol: 0.09 } },
   winter: { vol: 0.62, base: 0.58, gustiness: 0.6, gustChance: 0.45, body: 320, rush: 1900,
     whistle: [720, 1090], whistleQ: 22, whistleFrom: 0.55, whistleVol: 1.1, surface: { f: 6500, vol: 0.05 } },
+  // empty streets: calmer wind, but it howls through window holes
+  city: { vol: 0.5, base: 0.4, gustiness: 0.5, gustChance: 0.35, body: 300, rush: 900,
+    whistle: [380, 540, 810], whistleQ: 26, whistleFrom: 0.5, whistleVol: 1.0, surface: { f: 4200, vol: 0.04 } },
 };
 
 export class GameAudio {
@@ -507,6 +510,7 @@ export class GameAudio {
   }
 
   updateBirds(dt) {
+    if (this.ambience.kind === 'city') { this.updateRuins(dt); return; }
     if (this.ambience.kind !== 'meadow') return;
     this.birdT -= dt;
     if (this.birdT > 0) return;
@@ -516,6 +520,26 @@ export class GameAudio {
     if (o) {
       const base = 2600 + Math.random() * 1400, n = 2 + Math.floor(Math.random() * 4);
       for (let k = 0; k < n; k++) this.tone(o.node, o.t0 + k * 0.13, { f: base * (1 + (k % 2) * 0.15), f1: base * 1.35, a: 0.01, d: 0.07, g: 0.3 });
+    }
+  }
+
+  // Geisterstadt: now and then a far creak of loose sheet metal, a clank or a falling pebble
+  updateRuins(dt) {
+    this.birdT -= dt;
+    if (this.birdT > 0) return;
+    this.birdT = 5 + Math.random() * 9;
+    const ang = Math.random() * Math.PI * 2, d = 15 + Math.random() * 35;
+    const o = this.out({ x: this.lx + Math.cos(ang) * d, y: this.ly + 3 + Math.random() * 6, z: this.lz + Math.sin(ang) * d }, 0.4, { dur: 1.6, verb: 0.5 });
+    if (!o) return;
+    const kind = Math.random();
+    if (kind < 0.45) { // creak: a slow, rough glide
+      const f = 140 + Math.random() * 120;
+      this.tone(o.node, o.t0, { type: 'sawtooth', f, f1: f * (0.7 + Math.random() * 0.6), a: 0.15, d: 0.9, g: 0.12 });
+    } else if (kind < 0.75) { // clank of metal
+      const f = 600 + Math.random() * 500;
+      this.tone(o.node, o.t0, { type: 'triangle', f, d: 0.5, g: 0.25 }); this.tone(o.node, o.t0, { type: 'sine', f: f * 2.76, d: 0.3, g: 0.12 });
+    } else { // pebbles trickling down
+      for (let k = 0; k < 4; k++) this.noise(o.node, o.t0 + k * (0.06 + Math.random() * 0.08), { type: 'bandpass', f: 2200 + Math.random() * 1500, q: 2, d: 0.03, g: 0.4 });
     }
   }
 }

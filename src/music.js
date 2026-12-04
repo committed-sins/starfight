@@ -23,6 +23,16 @@ const STYLES = {
       [[0, 'M'], [5, 'm'], [1, 'M'], [0, 'M']],
     ],
   },
+  // Geisterstadt: slow, dark, phrygian
+  city: {
+    bpm: 84, root: 47, wave: 'triangle', padCut: 800, arpWave: 'sine',
+    scale: [0, 1, 3, 5, 7, 8, 10],
+    progressions: [
+      [[0, 'm'], [1, 'M'], [0, 'm'], [8, 'M']],
+      [[0, 'm'], [5, 'm'], [1, 'M'], [0, 'm']],
+      [[0, 'm'], [8, 'M'], [5, 'm'], [1, 'M']],
+    ],
+  },
   winter: {
     bpm: 78, root: 45, wave: 'triangle', padCut: 900, arpWave: 'sine',
     scale: [0, 2, 3, 5, 7, 8, 10],

@@ -1,4 +1,6 @@
 // World presets: each one changes the terrain seed, light, sky, fog, ground textures, vegetation and water.
+// Optional: layout ('city' = own map instead of the hill map), unlock (locked until earned), zoneName,
+// hiddenFlag (the zone moves every match and must be found), zoneRadius.
 export const WORLDS = {
   green: {
     id: 'green', name: 'Grünland', seed: 7,
@@ -56,6 +58,29 @@ export const WORLDS = {
     },
     map: [[190, 196, 206], [235, 240, 246]], mapWater: [150, 190, 215],
     step: 'snow', ambience: 'winter', particles: 'snow',
+  },
+  // A completely different map, not just new weather: an abandoned city (see city.js). The flag is hidden and
+  // has to be found first. Locked until the player has won enough matches (see Profile.progress).
+  city: {
+    id: 'city', name: 'Geisterstadt', seed: 21, layout: 'city',
+    unlock: { wins: 3, text: 'Gewinne 3 Matches (Normal, Schwer oder Mehrspieler)' },
+    zoneName: 'Flagge', hiddenFlag: true, zoneRadius: 4.5,
+    sun: { elev: 28, az: 235, color: 0xf0e2d0, intensity: 2.1 },
+    sky: { turbidity: 10, rayleigh: 0.8 },
+    fog: { color: 0xa3a7a3, density: 0.0078 },
+    hemi: [0xc6ccd2, 0x4a4640, 0.6],
+    exposure: 0.66,
+    water: 'none',
+    tree: 'none', leaf: 0x3a4a2a, snowyLeaves: false,
+    grass: 0.4, grassColor: [0.34, 0.38, 0.2], grassVar: [0.1, 0.12, 0.06],
+    ground: {
+      grass: { base: [70, 76, 46], n: [40, 40, 24], fine: [20, 20, 10], blades: true },   // weeds
+      dirt: { base: [108, 102, 92], n: [50, 46, 40] },                                    // dust and rubble
+      sand: { base: [66, 67, 68], n: [34, 34, 34], asphalt: true },                       // streets and paving
+      rock: [0.9, 0.9, 0.9],
+    },
+    map: [[78, 80, 80], [40, 40, 38]], mapWater: [0, 0, 0],
+    step: 'concrete', ambience: 'city', particles: 'dust',
   },
 };
 

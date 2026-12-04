@@ -65,7 +65,7 @@
   <div class="tokens-bar"><span class="coin"></span><b class="tokens">0</b> Tokens</div>
   <button id="btnStart">Gegen Bots spielen</button>
   <div class="seg" id="diffSel"><span>Gegner:</span><button data-d="easy">Leicht</button><button data-d="normal">Normal</button><button data-d="hard">Schwer</button></div>
-  <div class="seg worldSel"><span>Welt:</span><button data-w="green">Grünland</button><button data-w="desert">Wüste</button><button data-w="winter">Winter</button></div>
+  <div class="seg worldSel"><span>Welt:</span><button data-w="green">Grünland</button><button data-w="desert">Wüste</button><button data-w="winter">Winter</button><button data-w="city">Geisterstadt</button></div>
   <div class="row">
     <button class="secondary" id="btnMp">Mehrspieler</button>
     <button class="secondary" id="btnShop">Shop</button>
@@ -93,6 +93,7 @@
     <li>Geschosse fallen mit der Entfernung. Kopftreffer zählen doppelt. Von oben siehst du weiter.</li>
     <li>Kisten lassen sich zerschießen: Holzkisten brechen schnell, Stahlkisten halten viel aus, rote Fässer explodieren, grüne Versorgungskisten lassen ein Sanitätspaket fallen (Leben, Munition, Granate).</li>
     <li>Haltet den Gipfel für Punkte. 150 Punkte oder die Führung nach 5 Minuten gewinnen. Siege bringen Tokens für den Shop.</li>
+    <li><b>Geisterstadt</b>: eine verlassene Stadt voller Ruinen. Statt des Gipfels gibt es eine Flagge, die jedes Match woanders versteckt ist, aber immer gleich weit von beiden Teams entfernt. Erst suchen, dann halten: Sobald jemand aus deinem Team sie sieht, erscheint sie auf der Karte. Durch Fenster kannst du schießen, durch eingestürzte Mauern springen. Freischalten: 3 Siege auf Normal, Schwer oder im Mehrspieler.</li>
   </ul>
   <button class="secondary back">Zurück</button>
 </div>
@@ -114,7 +115,7 @@
   <div id="mpLobby" hidden>
     <p>Raum <b id="lobbyRoom" class="code"></b></p>
     <div id="lobbyTeams"></div>
-    <div class="seg worldSel" id="lobbyWorldSel"><span>Welt:</span><button data-w="green">Grünland</button><button data-w="desert">Wüste</button><button data-w="winter">Winter</button></div>
+    <div class="seg worldSel" id="lobbyWorldSel"><span>Welt:</span><button data-w="green">Grünland</button><button data-w="desert">Wüste</button><button data-w="winter">Winter</button><button data-w="city">Geisterstadt</button></div>
     <p id="lobbyWorldHint" class="hint"></p>
     <div class="row"><button id="btnMpStart">Match starten</button><span id="lobbyWait" class="hint">Warte auf den Host …</span></div>
   </div>
@@ -148,6 +149,7 @@
   <p id="resultScore" class="big">0 : 0</p>
   <p id="resultStats"></p>
   <p id="resultTokens" class="tokens-bar"></p>
+  <p id="resultUnlock" class="unlock"></p>
   <div class="row"><button id="btnAgain">Nochmal</button><button class="secondary" id="btnMenu">Menü</button></div>
 </div>
 
