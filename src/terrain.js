@@ -3,7 +3,7 @@
 // Worlds with layout 'city' (Geisterstadt) use a CityPlan instead: flat streets, ruins and rubble.
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { QUALITY, rockMaterial } from './gfx.js';
+import { QUALITY, rockMaterial, makeFires } from './gfx.js';
 import { mulberry32, smoothstep, ValueNoise } from './util.js';
 import { CityPlan, boxGeometry } from './city.js';
 
@@ -32,6 +32,7 @@ export class Terrain {
     }
     this.colliders = [];
     this.hash = new Map();
+    this.slabHash = new Map(); // walkable floors, roofs and stairs (Geisterstadt)
   }
 
   // Analytic height function, symmetric under (x,z) -> (-x,-z).
@@ -168,6 +169,54 @@ export class Terrain {
     this.forCells(col, (key) => drop(this.hash.get(key)));
   }
 
+  // ---- Slabs: axis-aligned floors, roofs and ramps (stairs) you can stand on, walk under and shoot at ----
+  addSlab(s) {
+    const g = this.heightAt((s.x0 + s.x1) / 2, (s.z0 + s.z1) / 2);
+    const slab = { x0: s.x0, x1: s.x1, z0: s.z0, z1: s.z1, axis: s.ya === s.yb ? null : s.axis, A: g + s.ya, B: g + s.yb, lo: g + s.bottom };
+    for (let i = Math.floor(slab.x0 / 4); i <= Math.floor(slab.x1 / 4); i++) for (let j = Math.floor(slab.z0 / 4); j <= Math.floor(slab.z1 / 4); j++) {
+      const key = i * 1000 + j;
+      if (!this.slabHash.has(key)) this.slabHash.set(key, []);
+      this.slabHash.get(key).push(slab);
+    }
+    return slab;
+  }
+
+  slabsNear(x, z) { return this.slabHash.get(Math.floor(x / 4) * 1000 + Math.floor(z / 4)) || EMPTY; }
+
+  slabTop(s, x, z) {
+    if (!s.axis) return s.A;
+    const t = s.axis === 'x' ? (x - s.x0) / (s.x1 - s.x0) : (z - s.z0) / (s.z1 - s.z0);
+    return s.A + (s.B - s.A) * Math.min(1, Math.max(0, t));
+  }
+
+  // highest floor under (x, z) that someone at height y can stand on (steps up to 0.35 m); -Infinity if none
+  surfaceAt(x, z, y) {
+    let best = -Infinity;
+    for (const s of this.slabsNear(x, z)) {
+      if (x < s.x0 || x > s.x1 || z < s.z0 || z > s.z1) continue;
+      const t = this.slabTop(s, x, z);
+      if (t <= y + 0.35 && t > best) best = t;
+    }
+    return best;
+  }
+
+  // does a slab block a body (pad = its radius) whose feet are at y? (walking into stairs from the side)
+  slabBlocks(x, z, y, pad = 0.3) {
+    for (const s of this.slabsNear(x, z)) {
+      if (x < s.x0 - pad || x > s.x1 + pad || z < s.z0 - pad || z > s.z1 + pad) continue;
+      if (this.slabTop(s, x, z) > y + 0.35 && s.lo < y + 1.5) return true;
+    }
+    return false;
+  }
+
+  slabAt(x, y, z) {
+    for (const s of this.slabsNear(x, z)) {
+      if (x < s.x0 || x > s.x1 || z < s.z0 || z > s.z1) continue;
+      if (y > s.lo && y < this.slabTop(s, x, z)) return s;
+    }
+    return null;
+  }
+
   // colliders that may overlap a circle of radius r around (x, z) (r up to 4 m)
   collidersAround(x, z, out = []) {
     out.length = 0;
@@ -198,7 +247,7 @@ export class Terrain {
     for (const c of this.collidersNear(x, z)) {
       if (y < c.top && y > c.base && (x - c.x) ** 2 + (z - c.z) ** 2 < c.r * c.r) return true;
     }
-    return false;
+    return this.slabHash.size > 0 && !!this.slabAt(x, y, z);
   }
 
   // Line of sight between two 3D points.
@@ -288,6 +337,7 @@ export class Terrain {
     const C = this.city, rnd = mulberry32(this.seed * 31 + 5);
     const items = { rock: [], crate: [], wall: [], tree: [] };
     for (const c of C.colliders) this.addCollider(c.x, c.z, c.r, c.top, null, c.bottom);
+    for (const s of C.slabs) this.addSlab(s);
     for (const p of C.pillars) {
       this.addCollider(p.x, p.z, 0.5, p.h);
       C.piece(p.x - 0.35, p.x + 0.35, -0.3, p.h, p.z - 0.35, p.z + 0.35, [0.8, 0.8, 0.78], p.h, 0.3);
@@ -346,8 +396,20 @@ export class Terrain {
       scene.add(m);
     }
 
-    // crates: keep doors, walls and spawns clear
+    // crates and fire barrels: keep doors, walls and spawns clear
     const near = [];
+    this.fires = [];
+    if (this.world.night) {
+      for (const f of C.fires) {
+        if (C.doors.some((d) => Math.hypot(d.x - f.x, d.z - f.z) < 2.5)) continue;
+        if (this.collidersAround(f.x, f.z, near).some((o) => !o.raised && Math.hypot(o.x - f.x, o.z - f.z) < o.r + 1.2)) continue;
+        if (this.slabsNear(f.x, f.z).some((s) => f.x > s.x0 - 1 && f.x < s.x1 + 1 && f.z > s.z0 - 1 && f.z < s.z1 + 1 && s.axis)) continue;
+        this.fires.push(f);
+        this.addCollider(f.x, f.z, 0.45, 1.0);
+      }
+      this.fx = makeFires(this.fires, (x, z) => this.heightAt(x, z));
+      if (this.fx) scene.add(this.fx);
+    }
     for (const c of C.crates) {
       if (C.doors.some((d) => Math.hypot(d.x - c.x, d.z - c.z) < 3.2)) continue;
       if (C.spawns.some((s) => Math.hypot(s.x - c.x, s.z - c.z) < 6)) continue;

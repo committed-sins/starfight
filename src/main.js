@@ -118,7 +118,8 @@ class Game {
     this.scene.add(g);
 
     this.sunDir.setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - W.sun.elev), THREE.MathUtils.degToRad(W.sun.az));
-    const { env } = setupSky(g, this.renderer, this.sunDir, W.sky);
+    const { env, sky } = setupSky(g, this.renderer, this.sunDir, W.sky);
+    this.skyMesh = sky;
     this.scene.environment = env;
     if (this.viewModel) this.viewModel.scene.environment = env;
     this.scene.fog.color.setHex(W.fog.color); this.scene.fog.density = W.fog.density;
@@ -146,6 +147,7 @@ class Game {
     this.particles = makeParticles(W.particles);
     if (this.particles) g.add(this.particles);
     this.buildZoneMesh(g);
+    this.setupNight(g, W);
 
     if (this.combat) {
       this.combat.t = this.terrain;
@@ -159,6 +161,33 @@ class Game {
     this.hud?.onWorldChange();
     this.audio.setAmbience(W.ambience);
     if (this.camera && this.viewModel) this.renderer.compile(this.scene, this.camera);
+  }
+
+  // Night: the player carries a flashlight, a few fires light up their surroundings (more on strong devices).
+  // Lights are only added in night worlds, so day worlds keep their cheaper shaders.
+  setupNight(parent, W) {
+    if (this.flashlight) { this.scene.remove(this.flashlight, this.flashlight.target); this.flashlight.dispose(); this.flashlight = null; }
+    this.fireLights = [];
+    if (!W.night) return;
+    const fl = this.flashlight = new THREE.SpotLight(0xfff1d8, 30, 38, 0.42, 0.55, 1.4);
+    this.scene.add(fl, fl.target);
+    const fires = this.terrain.fires || [], n = Math.min(fires.length, QUALITY.level >= 2 ? 4 : QUALITY.level === 1 ? 2 : 0);
+    // the fires at the spawns and the ones nearest the middle get a real light
+    const pick = [...fires].sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z)).slice(0, Math.max(0, n - 2));
+    for (const f of [...fires.slice(0, Math.min(2, n)), ...pick]) {
+      const l = new THREE.PointLight(0xff8a3a, 6, 16, 1.6);
+      l.position.set(f.x, this.terrain.heightAt(f.x, f.z) + 1.6, f.z);
+      l.userData.base = 6; l.userData.seed = Math.random() * 10;
+      parent.add(l); this.fireLights.push(l);
+    }
+  }
+
+  // At night enemies are seen only up close, unless they stand by a fire (or give themselves away by shooting).
+  nightRange(e) {
+    const W = this.world;
+    if (!W.viewMul) return 1;
+    for (const f of this.terrain.fires || []) if ((f.x - e.pos.x) ** 2 + (f.z - e.pos.z) ** 2 < 49) return 1;
+    return W.viewMul;
   }
 
   buildZoneMesh(parent) {
@@ -589,10 +618,11 @@ class Game {
       for (const e of this.fighters) {
         if (e.team === team || !e.alive) continue;
         if (time < e.revealedUntil && this.anyNear(team, e, 35)) { set.add(e); continue; }
+        const night = this.nightRange(e);
         for (const o of this.fighters) {
           if (o.team !== team || !o.alive) continue;
           const dh = o.pos.y - e.pos.y;
-          const range = MATCH.viewRange * (1 - e.crouchAmt * 0.3) + Math.max(0, dh) * 2.5;
+          const range = (MATCH.viewRange * (1 - e.crouchAmt * 0.3) + Math.max(0, dh) * 2.5) * night;
           const d = o.pos.distanceTo(e.pos);
           if (d > range) continue;
           if (d < 5) { set.add(e); break; }
@@ -816,6 +846,13 @@ class Game {
     this.sun.position.copy(ahead).addScaledVector(this.sunDir, 100);
     this.sun.target.position.copy(ahead);
 
+    // flashlight: from the shoulder, where the player looks
+    if (this.flashlight) {
+      const fl = this.flashlight, d = this.viewDir(p);
+      fl.visible = p.alive;
+      fl.position.set(p.pos.x - Math.sin(p.facing) * 0.25, p.eyeY - 0.25, p.pos.z + Math.cos(p.facing) * 0.25);
+      fl.target.position.copy(fl.position).addScaledVector(d, 10);
+    }
     // muzzle light
     this.muzzleLight.position.set(p.pos.x + Math.cos(p.facing) * 1.2, p.eyeY - 0.1, p.pos.z + Math.sin(p.facing) * 1.2);
     this.muzzleLight.intensity = Math.max(0, this.muzzleLight.intensity - dt * 600);
@@ -883,6 +920,9 @@ class Game {
     this.waterTex.offset.set(time * 0.012, time * 0.007);
     this.waveFlag(time);
     if (this.particles) { const u = this.particles.userData.uniforms; u.uTime.value = time; u.uCam.value.copy(this.camera.position); }
+    if (this.skyMesh?.userData.uniforms) this.skyMesh.userData.uniforms.uTime.value = time;
+    if (this.terrain.fx) this.terrain.fx.userData.uniforms.uTime.value = time;
+    for (const l of this.fireLights) l.intensity = l.userData.base * (0.8 + 0.12 * Math.sin(time * 13 + l.userData.seed) + 0.08 * Math.sin(time * 29.7 + l.userData.seed * 3));
 
     if (this.state === 'paused' && !this.net) {
       // alone: everything stands still behind the pause menu

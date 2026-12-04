@@ -277,6 +277,7 @@ export class Combat {
           ? new THREE.Vector3(g.pos.x - col.x, 0, g.pos.z - col.z).normalize()
           : col && ny >= col.top - 0.15 ? new THREE.Vector3(0, 1, 0)
           : col ? new THREE.Vector3(0, -1, 0)
+          : this.t.slabAt(nx, ny, nz) ? new THREE.Vector3(0, ny > this.t.slabAt(nx, ny, nz).lo + 0.15 ? 1 : -1, 0)
           : new THREE.Vector3(
             this.t.heightAt(nx - e, nz) - this.t.heightAt(nx + e, nz), 2 * e,
             this.t.heightAt(nx, nz - e) - this.t.heightAt(nx, nz + e)).normalize();

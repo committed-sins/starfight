@@ -27,6 +27,9 @@ const WINDS = {
   // empty streets: calmer wind, but it howls through window holes
   city: { vol: 0.5, base: 0.4, gustiness: 0.5, gustChance: 0.35, body: 300, rush: 900,
     whistle: [380, 540, 810], whistleQ: 26, whistleFrom: 0.5, whistleVol: 1.0, surface: { f: 4200, vol: 0.04 } },
+  // the same streets at night: almost still air
+  citynight: { vol: 0.38, base: 0.3, gustiness: 0.35, gustChance: 0.25, body: 260, rush: 800,
+    whistle: [380, 540], whistleQ: 28, whistleFrom: 0.6, whistleVol: 0.8, surface: { f: 4200, vol: 0.02 } },
 };
 
 export class GameAudio {
@@ -510,7 +513,7 @@ export class GameAudio {
   }
 
   updateBirds(dt) {
-    if (this.ambience.kind === 'city') { this.updateRuins(dt); return; }
+    if (this.ambience.kind === 'city' || this.ambience.kind === 'citynight') { this.updateRuins(dt); return; }
     if (this.ambience.kind !== 'meadow') return;
     this.birdT -= dt;
     if (this.birdT > 0) return;
@@ -532,6 +535,10 @@ export class GameAudio {
     const o = this.out({ x: this.lx + Math.cos(ang) * d, y: this.ly + 3 + Math.random() * 6, z: this.lz + Math.sin(ang) * d }, 0.4, { dur: 1.6, verb: 0.5 });
     if (!o) return;
     const kind = Math.random();
+    if (this.ambience.kind === 'citynight' && kind < 0.3) { // an owl, far away: two soft hoots
+      for (let k = 0; k < 2; k++) this.tone(o.node, o.t0 + k * 0.55, { type: 'sine', f: 390, f1: 350, a: 0.05, d: 0.35, g: 0.35 });
+      return;
+    }
     if (kind < 0.45) { // creak: a slow, rough glide
       const f = 140 + Math.random() * 120;
       this.tone(o.node, o.t0, { type: 'sawtooth', f, f1: f * (0.7 + Math.random() * 0.6), a: 0.15, d: 0.9, g: 0.12 });

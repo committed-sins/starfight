@@ -1,6 +1,7 @@
 // World presets: each one changes the terrain seed, light, sky, fog, ground textures, vegetation and water.
 // Optional: layout ('city' = own map instead of the hill map), unlock (locked until earned), zoneName,
-// hiddenFlag (the zone moves every match and must be found), zoneRadius.
+// hiddenFlag (the zone moves every match and must be found), zoneRadius, night (moon sky, fires, flashlight),
+// viewMul (how far enemies can be spotted).
 export const WORLDS = {
   green: {
     id: 'green', name: 'Grünland', seed: 7,
@@ -81,6 +82,28 @@ export const WORLDS = {
     },
     map: [[78, 80, 80], [40, 40, 38]], mapWater: [0, 0, 0],
     step: 'concrete', ambience: 'city', particles: 'dust',
+  },  // Same streets by night: moonlight, fire barrels, a flashlight. Enemies are only seen up close, near a fire
+  // or when they shoot.
+  citynight: {
+    id: 'citynight', name: 'Geisternacht', seed: 21, layout: 'city', night: true, viewMul: 0.5,
+    unlock: { wins: 6, text: 'Gewinne 6 Matches (Normal, Schwer oder Mehrspieler)' },
+    zoneName: 'Flagge', hiddenFlag: true, zoneRadius: 4.5,
+    sun: { elev: 38, az: 120, color: 0x9fb2ff, intensity: 0.6 },   // the moon
+    sky: { night: true },
+    fog: { color: 0x0b0f18, density: 0.011 },
+    hemi: [0x40507a, 0x16120e, 0.55],
+    exposure: 1.05,
+    water: 'none',
+    tree: 'none', leaf: 0x3a4a2a, snowyLeaves: false,
+    grass: 0.4, grassColor: [0.34, 0.38, 0.2], grassVar: [0.1, 0.12, 0.06],
+    ground: {
+      grass: { base: [70, 76, 46], n: [40, 40, 24], fine: [20, 20, 10], blades: true },   // weeds
+      dirt: { base: [108, 102, 92], n: [50, 46, 40] },                                    // dust and rubble
+      sand: { base: [66, 67, 68], n: [34, 34, 34], asphalt: true },                       // streets and paving
+      rock: [0.9, 0.9, 0.9],
+    },
+    map: [[44, 48, 58], [30, 30, 34]], mapWater: [0, 0, 0],
+    step: 'concrete', ambience: 'citynight', particles: null,
   },
 };
 

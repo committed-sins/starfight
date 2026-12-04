@@ -40,13 +40,14 @@ Im Startbildschirm wählbar, im Mehrspieler bestimmt der Host die Welt in der Lo
 - **Grünland**: Wiesen, Kiefern, Fluss mit Furten, Vogelstimmen.
 - **Wüste**: Dünen und roter Fels, Kakteen, ausgetrocknetes Flussbett, Staub in der Luft, heulender Wind.
 - **Winter**: Schnee, verschneite Kiefern, zugefrorener Fluss (begehbar), Schneefall, kalter Wind.
-- **Geisterstadt** (muss freigeschaltet werden): eine ganz andere Karte, eine verlassene Stadt. Straßen voller Autowracks und Barrikaden, Ruinen ohne Dach mit Türen, Fenstern und eingestürzten Mauern, ein Parkplatz, verwilderte Parks, in der Mitte eine alte Fabrikhalle, ringsum Hochhausruinen im Dunst. Die Karte ist nicht spiegelgleich, die beiden Teams starten an verschiedenen Ecken.
+- **Geisterstadt** (muss freigeschaltet werden): eine ganz andere Karte, eine verlassene Stadt. Straßen voller Autowracks und Barrikaden, Ruinen ohne Dach mit Türen, Fenstern und eingestürzten Mauern, ein Parkplatz, verwilderte Parks, in der Mitte eine alte Fabrikhalle, ringsum Hochhausruinen im Dunst. Die Karte ist nicht spiegelgleich, die beiden Teams starten an verschiedenen Ecken. In einigen Häusern führen Treppen in den ersten Stock und weiter aufs Flachdach: Von oben siehst du weit, aber du stehst auch frei. Durch Löcher im Boden kannst du nach unten springen.
+- **Geisternacht** (muss freigeschaltet werden): dieselbe Stadt bei Nacht. Mond und Sterne, ein paar brennende Feuertonnen, du trägst eine Taschenlampe. Im Dunkeln erkennst du Gegner nur auf halbe Entfernung, außer sie stehen an einem Feuer oder schießen.
 
 ### Geisterstadt: die versteckte Flagge
 
-Statt des Gipfels gibt es in der Geisterstadt eine Flagge, die jedes Match an einem anderen Ort steht. Wo, weiß am Anfang niemand: Erst wenn jemand aus deinem Team sie sieht, erscheint sie auf der Karte. Alle möglichen Verstecke sind zu Fuß gleich weit von beiden Startpunkten entfernt, so hat kein Team einen Vorteil. Hält der Gegner die Flagge 15 Sekunden lang, siehst du, wo sie ist, und nach 100 Sekunden wird sie für alle angezeigt. Die Flagge zählt nur, wenn du freie Sicht auf sie hast, hinter einer Mauer bist du nicht „drin“. Durch Fenster kannst du schießen, durch eingestürzte Mauern springen.
+Statt des Gipfels gibt es in der Geisterstadt (und in der Geisternacht) eine Flagge, die jedes Match an einem anderen Ort steht. Wo, weiß am Anfang niemand: Erst wenn jemand aus deinem Team sie sieht, erscheint sie auf der Karte. Alle möglichen Verstecke sind zu Fuß gleich weit von beiden Startpunkten entfernt, so hat kein Team einen Vorteil. Hält der Gegner die Flagge 15 Sekunden lang, siehst du, wo sie ist, und nach 100 Sekunden wird sie für alle angezeigt. Die Flagge zählt nur, wenn du freie Sicht auf sie hast, hinter einer Mauer bist du nicht „drin“. Durch Fenster kannst du schießen, durch eingestürzte Mauern springen.
 
-**Freischalten**: 3 Siege auf Normal oder Schwer gegen Bots oder im Mehrspieler. Im Menü steht der Stand neben dem Schloss (z. B. „🔒 Geisterstadt 1/3“). Im Mehrspieler reicht es, wenn der Host sie freigeschaltet hat.
+**Freischalten**: 3 Siege auf Normal oder Schwer gegen Bots oder im Mehrspieler für die Geisterstadt, 6 Siege für die Geisternacht. Im Menü steht der Stand neben dem Schloss (z. B. „🔒 Geisterstadt 1/3“). Im Mehrspieler reicht es, wenn der Host sie freigeschaltet hat.
 
 ## Zerstörbare Kisten
 

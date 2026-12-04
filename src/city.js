@@ -45,6 +45,7 @@ export class CityPlan {
     this.lamps = [];      // dead street lamps { x, z, a }
     this.parks = [];      // overgrown blocks { x0, z0, x1, z1 }
     this.pillars = [];    // hall columns { x, z, h }
+    this.slabs = [];      // walkable floors, roofs and stairs { x0, x1, z0, z1, ya, yb, bottom, axis } (heights over ground)
 
     // spawns: south row for team 0 (blue), north row for team 1 (red), in different columns
     const c0 = 1 + Math.floor(rnd() * 2), c1 = c0 === 1 ? 2 + Math.floor(rnd() * 2) : 3;
@@ -68,6 +69,14 @@ export class CityPlan {
     }
     for (const b of this.blocks) this.fillBlock(b);
     this.fillStreets();
+    // fire barrels (only lit in the night version): at both spawns, in streets and inside some ruins
+    this.fires = [];
+    for (const s of this.spawns) this.fires.push({ x: s.x + 5, z: s.z + (s.z > 0 ? -3 : 3) });
+    for (let k = 0; k < 6; k++) {
+      const [a, b] = (k % 2 ? this.sx : this.sz)[Math.floor(rnd() * 4)], c = (a + b) / 2 + (rnd() < 0.5 ? -1 : 1) * ((b - a) / 2 - 1.2), u = (rnd() * 2 - 1) * 52;
+      this.fires.push(k % 2 ? { x: c, z: u } : { x: u, z: c });
+    }
+    for (const r of this.rooms.filter(() => rnd() < 0.4)) this.fires.push({ x: (r.x0 + r.x1) / 2 + 1, z: (r.z0 + r.z1) / 2 + 1 });
   }
 
   // inner area of a block: 2 m sidewalk, and never past the play edge
@@ -84,7 +93,9 @@ export class CityPlan {
       case 'building': {
         const r = { x0: a.x0 + shrink(1), x1: a.x1 - shrink(1), z0: a.z0 + shrink(1), z1: a.z1 - shrink(1) };
         const floors = rnd() < 0.35 ? 1 : rnd() < 0.65 ? 2 : 3;
-        this.building(r, { floors, ruin: 0.35 + rnd() * 0.3, partition: r.x1 - r.x0 >= 14 || r.z1 - r.z0 >= 14 });
+        const w2 = r.x1 - r.x0, d2 = r.z1 - r.z0;
+        // most two- and three-storey buildings can be climbed: a first floor, a flat roof, two flights of stairs
+        this.building(r, { floors, ruin: 0.35 + rnd() * 0.3, partition: w2 >= 14 || d2 >= 14 });
         this.scatterInside(r, 3);
         break;
       }
@@ -230,9 +241,12 @@ export class CityPlan {
 
   // A roofless shell: four walls of 2 m bays (door, window, solid or collapsed), storeys of windows,
   // a broken top edge, optionally an inner wall with a door.
-  building(r, { floors = 1, ruin = 0.4, partition = false, collapsed = false, hall = false }) {
+  building(r, { floors = 1, ruin = 0.4, partition = false, collapsed = false, hall = false, storeys = false }) {
     const rnd = this.rnd, tint = TINTS[Math.floor(rnd() * TINTS.length)];
-    const H = floors * FLOOR + 0.4;
+    // most two- and three-storey buildings can be climbed: a first floor, a flat roof, two flights of stairs
+    const w = r.x1 - r.x0, d = r.z1 - r.z0;
+    if (!hall && !collapsed && floors >= 2 && Math.min(w, d) >= 8 && Math.max(w, d) >= 12 && rnd() < 0.8) { storeys = true; floors = 2; ruin = 0.1; partition = false; }
+    const H = storeys ? 2 * FLOOR + 1.0 : floors * FLOOR + 0.4; // climbable: 1 m parapet around the roof
     this.rooms.push({ ...r, hall });
     const sides = [
       { axis: 'x', w: r.z1, a: r.x0, b: r.x1 }, { axis: 'x', w: r.z0, a: r.x0, b: r.x1 },
@@ -245,7 +259,9 @@ export class CityPlan {
       const want = hall ? 1 : n >= 6 ? (rnd() < 0.5 ? 2 : 1) : n >= 4 ? (rnd() < 0.6 ? 1 : 0) : 0;
       for (let k = 0; k < want; k++) s.bays[1 + Math.floor(rnd() * (n - 2))].kind = 'door';
       if (hall) { const g = 1 + Math.floor(rnd() * (n - 3)); s.bays[g].kind = s.bays[g + 1].kind = 'door'; } // 4 m gate
+      s.storeys = storeys;
     }
+    const alongZ = r.z1 - r.z0 >= r.x1 - r.x0;
     // every building gets at least two doors on different sides
     let doors = sides.filter((s) => s.bays.some((b) => b.kind === 'door')).length;
     for (const s of [...sides].sort(() => rnd() - 0.5)) {
@@ -253,10 +269,21 @@ export class CityPlan {
       if (s.bays.length < 3 || s.bays.some((b) => b.kind === 'door')) continue;
       s.bays[1 + Math.floor(rnd() * (s.bays.length - 2))].kind = 'door'; doors++;
     }
+    if (storeys) {
+      // no door into the side of the first flight of stairs: move it 8 m further along the wall
+      const s = sides.find((q) => (alongZ ? q.axis === 'z' && q.w === r.x0 : q.axis === 'x' && q.w === r.z0));
+      const L0 = alongZ ? r.z0 : r.x0;
+      s.bays.forEach((b, k) => {
+        const u = s.a + 2 * k;
+        if (b.kind !== 'door' || u + 2 <= L0 + 1 || u >= L0 + 9) return;
+        b.kind = 'window';
+        if (k + 4 < s.bays.length - 1) s.bays[k + 4].kind = 'door';
+      });
+    }
     for (const s of sides) {
       const n = s.bays.length;
       // broken top edge: random drops, smoothed so the damage forms jagged slopes rather than noise
-      const drop = s.bays.map(() => (rnd() < ruin ? rnd() * FLOOR * (collapsed ? 0.5 : 1.4) : rnd() * 0.25));
+      const drop = s.bays.map(() => (rnd() < ruin ? rnd() * (storeys ? 0.7 : FLOOR * (collapsed ? 0.5 : 1.4)) : rnd() * 0.25));
       for (let k = 0; k < n; k++) {
         const d = Math.max(drop[k], 0.6 * Math.max(drop[k - 1] ?? 0, drop[k + 1] ?? 0));
         s.bays[k].top = collapsed ? 1 + rnd() * 1.6 : Math.max(1.2, H - d);
@@ -268,7 +295,8 @@ export class CityPlan {
       }
       for (let k = 0; k < n; k++) this.bay(s, k, tint, H, collapsed);
     }
-    if (partition && !collapsed) {
+    if (storeys) this.storeys(r, alongZ);
+    if (partition && !collapsed && !storeys) {
       // inner wall across the shorter side, with a door in the middle
       const w = r.x1 - r.x0, d = r.z1 - r.z0;
       const s = w >= d ? { axis: 'z', w: Math.round((r.x0 + r.x1) / 4) * 2, a: r.z0, b: r.z1 } : { axis: 'x', w: Math.round((r.z0 + r.z1) / 4) * 2, a: r.x0, b: r.x1 };
@@ -277,6 +305,50 @@ export class CityPlan {
       s.bays[Math.floor(n / 2)].kind = 'door';
       if (n > 5) s.bays[1].kind = 'door';
       for (let k = 0; k < n; k++) this.bay(s, k, tint, H, false, true);
+    }
+  }
+
+  // Floors of a climbable building, in a frame along its long side (u) and across it (v):
+  // flight A climbs from the ground to the first floor along the v0 wall, flight B from there to the roof
+  // along the v1 wall. Floors and roof are 2 m tiles on the wall grid; some tiles are missing (holes to drop
+  // through), never next to the stairs.
+  storeys(r, alongZ) {
+    const rnd = this.rnd;
+    const L0 = alongZ ? r.z0 : r.x0, L1 = alongZ ? r.z1 : r.x1, V0 = alongZ ? r.x0 : r.z0, V1 = alongZ ? r.x1 : r.z1;
+    const rect = (u0, u1, v0, v1) => (alongZ ? { x0: v0, x1: v1, z0: u0, z1: u1 } : { x0: u0, x1: u1, z0: v0, z1: v1 });
+    const axis = alongZ ? 'z' : 'x', grey = [0.66, 0.65, 0.63];
+    const flights = [
+      { ...rect(L0 + 2, L0 + 8, V0 + 0.3, V0 + 1.8), axis, ya: 0, yb: FLOOR, bottom: -0.3 },
+      { ...rect(L1 - 8, L1 - 2, V1 - 1.8, V1 - 0.3), axis, ya: 2 * FLOOR, yb: FLOOR, bottom: FLOOR - 0.3 },
+    ];
+    for (const f of flights) {
+      this.slabs.push(f);
+      // visible steps (the physics is a smooth ramp)
+      const n = 14, len = (alongZ ? f.z1 - f.z0 : f.x1 - f.x0) / n;
+      for (let k = 0; k < n; k++) {
+        const t = (k + 1) / n, top = f.ya + (f.yb - f.ya) * (f.ya < f.yb ? t : t - 1 / n);
+        const s = rect((alongZ ? f.z0 : f.x0) + k * len, (alongZ ? f.z0 : f.x0) + (k + 1) * len, alongZ ? f.x0 : f.z0, alongZ ? f.x1 : f.z1);
+        this.piece(s.x0, s.x1, f.bottom, top, s.z0, s.z1, grey, top, 0);
+      }
+    }
+    for (const [lvl, holeV, h0, h1] of [[FLOOR, V0, L0, L0 + 8], [2 * FLOOR, V1 - 2, L1 - 8, L1]]) {
+      for (let u = L0; u < L1; u += 2) for (let v = V0; v < V1; v += 2) {
+        if (v === holeV && u >= h0 && u < h1) continue; // stairwell
+        if (v !== V0 && v !== V1 - 2 && rnd() < (lvl === FLOOR ? 0.08 : 0.16)) continue; // broken tile
+        const c = rect(Math.max(u, L0 + 0.25), Math.min(u + 2, L1 - 0.25), Math.max(v, V0 + 0.25), Math.min(v + 2, V1 - 0.25));
+        this.slabs.push({ ...c, ya: lvl, yb: lvl, bottom: lvl - 0.3 });
+        this.piece(c.x0, c.x1, lvl - 0.3, lvl, c.z0, c.z1, grey, lvl, 0);
+      }
+    }
+    // low concrete blocks on the roof as cover
+    for (let k = 0; k < 2; k++) {
+      const u = L0 + 3 + rnd() * (L1 - L0 - 6), v = V0 + 2.5 + rnd() * (V1 - V0 - 5), along = rnd() < 0.5;
+      const c = along ? rect(u - 0.9, u + 0.9, v - 0.3, v + 0.3) : rect(u - 0.3, u + 0.3, v - 0.9, v + 0.9);
+      this.piece(c.x0, c.x1, 2 * FLOOR, 2 * FLOOR + 1.0, c.z0, c.z1, grey, 2 * FLOOR + 1.0, 0);
+      for (let i = -1; i <= 1; i++) {
+        const p = along ? rect(u + i * 0.6, u + i * 0.6, v, v) : rect(u, u, v + i * 0.6, v + i * 0.6);
+        this.colliders.push({ x: p.x0, z: p.z0, r: 0.4, bottom: 2 * FLOOR, top: 2 * FLOOR + 1.0 });
+      }
     }
   }
 
@@ -294,8 +366,9 @@ export class CityPlan {
       this.colliders.push({ ...p, r: COL_R, bottom, top: t });
     };
     // openings of the upper storeys (window bands), ground floor depends on the bay kind
-    const upper = [];
-    for (let f = 1; f * FLOOR < top; f++) upper.push([f * FLOOR + 1.0, f * FLOOR + 2.5]);
+    // (climbable buildings: taller upper windows, so you can stand in them and jump out)
+    const upper = [], st = s.storeys;
+    for (let f = 1; f * FLOOR < top; f++) upper.push(st ? [f * FLOOR + 1.1, f * FLOOR + 2.7] : [f * FLOOR + 1.0, f * FLOOR + 2.5]);
     const solids = (open, t) => {
       const out = []; let y = -0.3;
       for (const [o0, o1] of open) { if (o0 >= t) break; if (o0 > y) out.push([y, o0]); y = Math.max(y, o1); }
@@ -305,8 +378,11 @@ export class CityPlan {
     if (b.kind === 'door' || b.kind === 'breach') {
       if (b.kind === 'door') {
         this.doors.push(s.axis === 'x' ? { x: u0 + 1, z: s.w } : { x: s.w, z: u0 + 1 });
-        for (const [y0, y1] of solids([[-1, LINTEL], ...upper], top)) put(u0, u0 + 2, y0, y1);
-        for (let i = 0; i < 5; i++) col(u0 + 0.2 + i * 0.4, LINTEL, top);
+        for (const [y0, y1] of solids([[-1, LINTEL], ...upper], top)) {
+          put(u0, u0 + 2, y0, y1);
+          if (st) for (let i = 0; i < 5; i++) col(u0 + 0.2 + i * 0.4, Math.max(0, y0), y1);
+        }
+        if (!st) for (let i = 0; i < 5; i++) col(u0 + 0.2 + i * 0.4, LINTEL, top);
       } else {
         put(u0, u0 + 2, -0.3, top);
         for (let i = 0; i < 5; i++) col(u0 + 0.2 + i * 0.4, 0, top);
@@ -323,7 +399,8 @@ export class CityPlan {
     col(u0 + 0.2, 0, tl); col(u0 + 1.8, 0, tr);
     for (let i = 1; i <= 3; i++) {
       const u = u0 + 0.2 + i * 0.4;
-      if (window) { col(u, 0, Math.min(SILL, tm)); if (tm > LINTEL) col(u, LINTEL, tm); } else col(u, 0, tm);
+      if (st) for (const [y0, y1] of solids(open, tm)) col(u, Math.max(0, y0), y1); // every storey has its own wall parts
+      else if (window) { col(u, 0, Math.min(SILL, tm)); if (tm > LINTEL) col(u, LINTEL, tm); } else col(u, 0, tm);
     }
     if (collapsed && rnd() < 0.5) this.rocks.push({ x: s.axis === 'x' ? u0 + 1 : s.w + (rnd() - 0.5) * 3, z: s.axis === 'x' ? s.w + (rnd() - 0.5) * 3 : u0 + 1, s: 0.35 + rnd() * 0.4, a: rnd() * 6, solid: false });
   }

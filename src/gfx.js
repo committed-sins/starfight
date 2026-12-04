@@ -330,6 +330,7 @@ function cityTextures() {
 
 // ---------- sky + lighting ----------
 export function setupSky(scene, renderer, sunDir, opts = { turbidity: 2.5, rayleigh: 2.2 }) {
+  if (opts.night) return nightSky(scene, renderer, sunDir);
   const sky = new Sky();
   sky.scale.setScalar(900);
   const u = sky.material.uniforms;
@@ -352,6 +353,99 @@ export function setupSky(scene, renderer, sunDir, opts = { turbidity: 2.5, rayle
   pmrem.dispose();
   sky2.material.dispose(); sky2.geometry.dispose();
   return { sky, env };
+}
+
+// Night sky: dark gradient with a hazy horizon glow, stars that twinkle a little, and the moon in the
+// direction of the (moon)light. The same dome, rendered once, also gives the image-based light.
+const NIGHT_SKY = {
+  vertexShader: `varying vec3 vDir; void main() { vDir = normalize(position); vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position = p.xyww; }`,
+  fragmentShader: `
+    uniform vec3 uMoon; uniform float uTime; varying vec3 vDir;
+    float hash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+    void main() {
+      vec3 d = normalize(vDir);
+      float h = max(d.y, 0.0);
+      vec3 col = mix(vec3(0.075, 0.085, 0.11), vec3(0.008, 0.012, 0.03), pow(h, 0.45)); // horizon haze to deep blue
+      vec3 cell = floor(d * 260.0);
+      float st = hash(cell);
+      if (st > 0.9965 && d.y > 0.05) {
+        vec3 c = (cell + 0.5) / 260.0;
+        float k = smoothstep(0.0025, 0.0, length(d - normalize(c)));
+        col += vec3(0.85, 0.88, 1.0) * k * (0.6 + 0.4 * sin(uTime * 2.0 + st * 400.0)) * smoothstep(0.05, 0.3, d.y);
+      }
+      float m = dot(d, normalize(uMoon));
+      col += vec3(0.9, 0.92, 1.0) * smoothstep(0.99955, 0.99975, m) * 1.6;  // the disc
+      col += vec3(0.25, 0.3, 0.42) * pow(max(m, 0.0), 120.0) * 0.6;         // halo
+      gl_FragColor = vec4(col, 1.0);
+    }`,
+};
+function nightSky(scene, renderer, moonDir) {
+  const make = () => new THREE.Mesh(new THREE.SphereGeometry(900, 32, 16), new THREE.ShaderMaterial({
+    ...NIGHT_SKY, side: THREE.BackSide, depthWrite: false, fog: false,
+    uniforms: { uMoon: { value: moonDir.clone() }, uTime: { value: 0 } },
+  }));
+  const sky = make();
+  sky.frustumCulled = false;
+  sky.userData.uniforms = sky.material.uniforms;
+  scene.add(sky);
+  const pmrem = new THREE.PMREMGenerator(renderer), envScene = new THREE.Scene(), sky2 = make();
+  envScene.add(sky2);
+  const env = pmrem.fromScene(envScene, 0, 0.1, 1000).texture;
+  pmrem.dispose(); sky2.material.dispose(); sky2.geometry.dispose();
+  return { sky, env };
+}
+
+// Fires in barrels (Geisterstadt at night): flickering flames as crossed additive quads, a warm glow on
+// the ground, embers rising. All instanced, animated in the shader: three draw calls for every fire.
+export function makeFires(spots, heightAt) {
+  if (!spots.length) return null;
+  const group = new THREE.Group(), uniforms = { uTime: { value: 0 } };
+  const m = new THREE.Matrix4();
+  const inst = (geo, mat, y, sc) => {
+    const im = new THREE.InstancedMesh(geo, mat, spots.length);
+    spots.forEach((s, i) => { m.makeScale(sc, sc, sc).setPosition(s.x, heightAt(s.x, s.z) + y, s.z); im.setMatrixAt(i, m); });
+    im.frustumCulled = false;
+    group.add(im);
+    return im;
+  };
+  const vs = `varying vec2 vUv; varying float vSeed; uniform float uTime;
+    void main() { vUv = uv; vSeed = float(gl_InstanceID) * 1.37;
+      vec3 p = position; float sway = sin(uTime * 3.1 + vSeed * 5.0 + p.y * 2.0) * 0.08 * uv.y; p.x += sway; p.z += sway * 0.6;
+      gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(p, 1.0); }`;
+  // flame: two crossed quads, a soft teardrop that flickers
+  const q1 = new THREE.PlaneGeometry(0.9, 1.3, 1, 4).translate(0, 0.65, 0).toNonIndexed(), q2 = q1.clone().rotateY(Math.PI / 2);
+  const flameGeo = new THREE.BufferGeometry();
+  flameGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([...q1.attributes.position.array, ...q2.attributes.position.array]), 3));
+  flameGeo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array([...q1.attributes.uv.array, ...q2.attributes.uv.array]), 2));
+  const flame = new THREE.ShaderMaterial({
+    uniforms, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    vertexShader: vs,
+    fragmentShader: `varying vec2 vUv; varying float vSeed; uniform float uTime;
+      void main() {
+        float x = (vUv.x - 0.5) * 2.0, y = vUv.y;
+        float f = 0.75 + 0.25 * sin(uTime * 13.0 + vSeed * 3.0) * sin(uTime * 7.3 + y * 6.0);
+        float w = (1.0 - y) * (0.55 + 0.45 * sin(y * 9.0 - uTime * 8.0 + vSeed) * 0.3) * f;
+        float a = smoothstep(w, w * 0.2, abs(x)) * smoothstep(1.0, 0.25, y) * smoothstep(0.0, 0.08, y);
+        vec3 c = mix(vec3(1.0, 0.82, 0.4), vec3(1.0, 0.32, 0.05), y);
+        gl_FragColor = vec4(c * a * 1.6, a);
+      }`,
+  });
+  inst(flameGeo, flame, 0.95, 1);
+  // glow on the ground and the barrel: a flat disc with a radial falloff
+  const disc = new THREE.CircleGeometry(4.5, 24).rotateX(-Math.PI / 2);
+  const glow = new THREE.ShaderMaterial({
+    uniforms, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: `varying vec2 vUv; varying float vSeed; void main() { vUv = uv; vSeed = float(gl_InstanceID); gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `varying vec2 vUv; varying float vSeed; uniform float uTime;
+      void main() { float d = length(vUv - 0.5) * 2.0; float f = 0.85 + 0.15 * sin(uTime * 11.0 + vSeed * 2.0);
+        float a = pow(max(0.0, 1.0 - d), 2.2) * 0.55 * f; gl_FragColor = vec4(vec3(1.0, 0.45, 0.12) * a, a); }`,
+  });
+  inst(disc, glow, 0.04, 1);
+  // the barrel itself: dark, glowing rim
+  const barrel = new THREE.CylinderGeometry(0.42, 0.42, 1.0, 12, 1, true).translate(0, 0.5, 0);
+  inst(barrel, new THREE.MeshStandardMaterial({ color: 0x2a1c14, roughness: 0.8, metalness: 0.4, emissive: 0x3a1004, side: THREE.DoubleSide }), 0, 1);
+  group.userData.uniforms = uniforms;
+  return group;
 }
 
 // ---------- rock shading (shared by terrain cliffs and boulders) ----------

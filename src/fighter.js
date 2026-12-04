@@ -245,6 +245,7 @@ export class Fighter {
         const tx = this.pos.x + mx * step, tz = this.pos.z + mz * step;
         const th = terrain.heightAt(tx, tz);
         if (Math.abs(tx) > PLAY_LIMIT || Math.abs(tz) > PLAY_LIMIT) return false;
+        if (terrain.slabBlocks(tx, tz, feet)) return false; // side of a staircase
         if (this.airborne) { if (th > feet + 0.35) return false; }
         else if ((th - feet) / Math.max(1e-4, step) > MAX_GRADE && th - feet > 0.02) return false;
         this.pos.x = tx; this.pos.z = tz;
@@ -256,7 +257,7 @@ export class Fighter {
     // obstacle push-out (can stand on top of low cover by jumping)
     for (let pass = 0; pass < 2; pass++) {
       for (const c of terrain.collidersNear(this.pos.x, this.pos.z)) {
-        if (this.pos.y > c.top - 0.05 || c.raised) continue; // on top of it, or a lintel overhead
+        if (this.pos.y > c.top - 0.05 || this.pos.y + 1.5 < c.base) continue; // on top of it, or it is overhead
         const dx = this.pos.x - c.x, dz = this.pos.z - c.z;
         const d = Math.hypot(dx, dz), min = c.r + RADIUS;
         if (d < min && d > 1e-4) { this.pos.x = c.x + dx / d * min; this.pos.z = c.z + dz / d * min; }
@@ -272,7 +273,7 @@ export class Fighter {
 
   // ground height including the tops of obstacles we stand on
   supportAt(terrain) {
-    let h = terrain.heightAt(this.pos.x, this.pos.z);
+    let h = Math.max(terrain.heightAt(this.pos.x, this.pos.z), terrain.surfaceAt(this.pos.x, this.pos.z, this.pos.y));
     for (const c of terrain.collidersNear(this.pos.x, this.pos.z)) {
       if (c.top < 3 + c.base && (this.pos.x - c.x) ** 2 + (this.pos.z - c.z) ** 2 < c.r * c.r && this.pos.y >= c.top - 0.3) h = Math.max(h, c.top);
     }
