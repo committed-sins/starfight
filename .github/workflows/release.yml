@@ -1,0 +1,56 @@
+# Publishing a GitHub release builds the image and pushes it to ghcr.io as :vX.Y.Z and :latest.
+# jaedenar has no inbound access for GitHub; a timer there pulls :latest and restarts the
+# container when it changed (deploy/README.md). So only releases ever reach the server.
+name: Release
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name }}
+
+      - name: Check tag
+        id: meta
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+          PRERELEASE: ${{ github.event.release.prerelease }}
+        run: |
+          echo "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' || { echo "Release tag must look like v1.2.3, got $TAG"; exit 1; }
+          IMG=ghcr.io/committed-sins/starfight
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          {
+            echo "tags<<EOF"
+            echo "$IMG:$TAG"
+            # pre-releases get their own tag only; jaedenar follows :latest
+            [ "$PRERELEASE" = "true" ] || echo "$IMG:latest"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          build-args: VERSION=${{ steps.meta.outputs.tag }}
+          tags: ${{ steps.meta.outputs.tags }}

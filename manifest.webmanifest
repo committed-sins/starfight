@@ -1,0 +1,9 @@
+{
+  "name": "Starfight",
+  "short_name": "Starfight",
+  "start_url": "./index.html",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#1b2430",
+  "theme_color": "#1b2430"
+}

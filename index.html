@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#1b2430">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<title>Starfight</title>
+<link rel="stylesheet" href="src/style.css">
+<script type="importmap">
+  { "imports": { "three": "./vendor/three.module.min.js", "three/addons/": "./vendor/addons/" } }
+</script>
+</head>
+<body>
+<div id="app"></div>
+
+<div id="touchLayer"></div>
+
+<div id="hud">
+  <div id="radVignette"></div>
+  <div id="nukeFlash"></div>
+  <div id="topbar">
+    <div class="team blue"><span id="scoreBlue">0</span></div>
+    <div id="center"><div id="timer">5:00</div><div id="zoneStatus">Gipfel: neutral</div></div>
+    <div class="team red"><span id="scoreRed">0</span></div>
+  </div>
+  <canvas id="minimap" width="150" height="150"></canvas>
+  <div id="btnPause" class="btn small" title="Pause (Esc)"><span>II</span></div>
+  <div id="killfeed"></div>
+  <div id="scope"><i></i></div>
+  <div id="crosshair"><i></i><i></i><i></i><i></i></div>
+  <div id="hitmarker"></div>
+  <div id="dmgDirs"></div>
+  <div id="status">
+    <div id="hpBar"><div id="hpFill"></div><span id="hpText">100</span></div>
+    <div id="stance"></div>
+  </div>
+  <div id="ammoBox"><span id="ammo">30</span><small>/ <span id="ammoMax">30</span></small></div>
+  <div id="elevation"></div>
+  <div id="respawn"></div>
+  <div id="vignette"></div>
+  <div id="radWarn"></div>
+  <div id="lockHint">Klicken, um weiterzuspielen</div>
+
+  <div id="stickMove" class="stick"><div class="knob"></div></div>
+
+  <div id="btnFire" class="btn big"><span>Feuer</span></div>
+  <div id="btnFire2" class="btn small"><span>Feuer</span></div>
+  <div id="btnAds" class="btn"><span>Visier</span></div>
+  <div id="btnJump" class="btn"><span>Sprung</span></div>
+  <div id="btnCrouch" class="btn"><span>Ducken</span></div>
+  <div id="btnGrenade" class="btn"><div id="grenadeCd"></div><span>Granate</span></div>
+  <div id="btnReload" class="btn small"><span>Laden</span></div>
+  <div id="btnNuke" class="btn"><div id="nukeCharge"></div><span>☢ <b id="nukePct">0</b></span><em>B</em></div>
+
+  <div id="desktopHelp">WASD laufen · Maus umsehen · Linksklick feuern · Rechtsklick Visier · Leertaste springen · C ducken · Shift sprinten · G halten = Granate · B halten = Atombombe · R nachladen · Esc Pause</div>
+</div>
+
+<div id="start" class="screen show">
+  <h1>STAR<span>FIGHT</span></h1>
+  <p class="tag">Taktischer Ego-Shooter · 3 gegen 3 · Kampf um den Gipfel</p>
+  <div class="tokens-bar"><span class="coin"></span><b class="tokens">0</b> Tokens</div>
+  <button id="btnStart">Gegen Bots spielen</button>
+  <div class="seg" id="diffSel"><span>Gegner:</span><button data-d="easy">Leicht</button><button data-d="normal">Normal</button><button data-d="hard">Schwer</button></div>
+  <div class="seg worldSel"><span>Welt:</span><button data-w="green">Grünland</button><button data-w="desert">Wüste</button><button data-w="winter">Winter</button><button data-w="city">Geisterstadt</button><button data-w="citynight">Geisternacht</button></div>
+  <div class="row">
+    <button class="secondary" id="btnMp">Mehrspieler</button>
+    <button class="secondary" id="btnShop">Shop</button>
+    <button class="secondary" id="btnHelp">Steuerung</button>
+  </div>
+  <div class="sliders">
+    <label class="sens">Empfindlichkeit <input id="sens" type="range" min="0.3" max="2.5" step="0.1"></label>
+    <label class="sens">Lautstärke <input id="vol" type="range" min="0" max="1" step="0.05"></label>
+    <label class="sens">Musik <input class="musicVol" type="range" min="0" max="1" step="0.05"><span class="musicOff">aus</span></label>
+  </div>
+  <p class="hint">Am besten im Querformat spielen. Am PC: Maus wird beim Start gefangen, Esc pausiert.</p>
+  <p class="hint version" id="version"></p>
+</div>
+
+<div id="help" class="screen">
+  <h2>Steuerung</h2>
+  <ul>
+    <li><b>Linker Daumen</b>: laufen. Ganz nach vorne schieben = sprinten. Bergauf bist du langsamer, im Wasser noch mehr.</li>
+    <li><b>Rechter Daumen</b>: wischen zum Umsehen. <b>Feuer</b> halten schießt, du kannst dabei weiter wischen.</li>
+    <li><b>Visier</b> zum genauen Zielen, <b>Ducken</b> macht dich kleiner und ruhiger, <b>Sprung</b> über Deckung.</li>
+    <li><b>Granate</b> halten zeigt die Flugbahn, loslassen wirft.</li>
+    <li><b>Atombombe</b> (Shop, Spezialwaffen): lädt sich im Match durch Abschüsse, Treffer und das Halten des Gipfels auf. Bei 100 % den Knopf ☢ halten (am PC B), zielen, loslassen. Nach 4 Sekunden explodiert sie mit riesigem Radius. Danach bleibt eine Strahlungswolke, die jede Sekunde Schaden macht, auch deinem Team. Nur einmal pro Match.</li>
+    <li>Am PC: WASD, Maus, Linksklick feuern, Rechtsklick Visier, Leertaste springen, C ducken, Shift sprinten, G Granate, B Atombombe, R nachladen.</li>
+    <li><b>Pause</b>: Knopf „II“ oben links oder Esc. Dort kannst du weiterspielen, die Musik leiser oder ganz aus stellen oder das Spiel verlassen.</li>
+    <li>Geschosse fallen mit der Entfernung. Kopftreffer zählen doppelt. Von oben siehst du weiter.</li>
+    <li>Kisten lassen sich zerschießen: Holzkisten brechen schnell, Stahlkisten halten viel aus, rote Fässer explodieren, grüne Versorgungskisten lassen ein Sanitätspaket fallen (Leben, Munition, Granate).</li>
+    <li>Haltet den Gipfel für Punkte. 150 Punkte oder die Führung nach 5 Minuten gewinnen. Siege bringen Tokens für den Shop.</li>
+    <li><b>Geisterstadt</b>: eine verlassene Stadt voller Ruinen. Statt des Gipfels gibt es eine Flagge, die jedes Match woanders versteckt ist, aber immer gleich weit von beiden Teams entfernt. Erst suchen, dann halten: Sobald jemand aus deinem Team sie sieht, erscheint sie auf der Karte. Durch Fenster kannst du schießen, durch eingestürzte Mauern springen. Freischalten: 3 Siege auf Normal, Schwer oder im Mehrspieler.</li>
+  </ul>
+  <button class="secondary back">Zurück</button>
+</div>
+
+<div id="shop" class="screen">
+  <h2>Shop <span class="tokens-bar small"><span class="coin"></span><b class="tokens">0</b></span></h2>
+  <div id="shopList"></div>
+  <button class="secondary back">Zurück</button>
+</div>
+
+<div id="mp" class="screen">
+  <h2>Mehrspieler</h2>
+  <div id="mpJoin">
+    <label>Dein Name <input id="mpName" maxlength="16" autocomplete="off"></label>
+    <label>Raumcode <input id="mpRoom" maxlength="8" autocomplete="off" style="text-transform:uppercase"></label>
+    <div class="row"><button id="btnJoin">Raum betreten</button></div>
+    <p class="hint">Alle Spieler öffnen dieselbe Adresse und geben denselben Raumcode ein. Leere Plätze füllen Bots auf.</p>
+  </div>
+  <div id="mpLobby" hidden>
+    <p>Raum <b id="lobbyRoom" class="code"></b></p>
+    <div id="lobbyTeams"></div>
+    <div class="seg worldSel" id="lobbyWorldSel"><span>Welt:</span><button data-w="green">Grünland</button><button data-w="desert">Wüste</button><button data-w="winter">Winter</button><button data-w="city">Geisterstadt</button><button data-w="citynight">Geisternacht</button></div>
+    <p id="lobbyWorldHint" class="hint"></p>
+    <div class="row"><button id="btnMpStart">Match starten</button><span id="lobbyWait" class="hint">Warte auf den Host …</span></div>
+  </div>
+  <p id="mpError" class="error"></p>
+  <button class="secondary" id="btnMpLeave">Zurück</button>
+</div>
+
+<div id="test" class="screen">
+  <h2>Testmodus</h2>
+  <p class="hint">Mit dem Testcode der Woche ist alles freigeschaltet: alle Waffen, Ausrüstung, Tarnmuster und Welten.<br>Allein gegen Bots ist die Atombombe sofort bereit und unbegrenzt, Tokens gibt es keine.</p>
+  <div id="testForm">
+    <label>Testcode <input id="testInput" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX"></label>
+    <div class="row"><button id="btnTestOk">Freischalten</button></div>
+  </div>
+  <p id="testState"></p>
+  <p id="testError" class="error"></p>
+  <div class="row"><button class="secondary" id="btnTestOff" hidden>Testmodus beenden</button><button class="secondary back">Zurück</button></div>
+</div>
+
+<div id="pause" class="screen">
+  <h2>Pause</h2>
+  <p id="pauseHint" class="hint"></p>
+  <div class="sliders">
+    <label class="sens">Musik <input class="musicVol" type="range" min="0" max="1" step="0.05"><span class="musicOff">aus</span></label>
+  </div>
+  <div class="row"><button id="btnResume">Weiterspielen</button><button class="secondary" id="btnQuit">Spiel verlassen</button></div>
+</div>
+
+<div id="gameover" class="screen">
+  <h1 id="resultTitle">Sieg!</h1>
+  <p id="resultScore" class="big">0 : 0</p>
+  <p id="resultStats"></p>
+  <p id="resultTokens" class="tokens-bar"></p>
+  <p id="resultUnlock" class="unlock"></p>
+  <div class="row"><button id="btnAgain">Nochmal</button><button class="secondary" id="btnMenu">Menü</button></div>
+</div>
+
+<div id="toast"></div>
+<div id="rotate">Bitte Gerät ins Querformat drehen ↻</div>
+
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

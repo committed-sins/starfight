@@ -1,0 +1,10 @@
+[Unit]
+Description=Check for a new Starfight release every 2 minutes
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=2min
+RandomizedDelaySec=20s
+
+[Install]
+WantedBy=timers.target
