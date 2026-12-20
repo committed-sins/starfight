@@ -1,0 +1,5 @@
+# For Caddy running directly on the host. Caddy handles HTTPS and WebSockets automatically.
+sf.jaedenar.mcm.cx {
+	encode gzip
+	reverse_proxy 127.0.0.1:8090
+}
