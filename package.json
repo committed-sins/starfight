@@ -1,6 +1,6 @@
 {
   "name": "starfight",
-  "version": "0.0.9",
+  "version": "0.0.10",
   "private": true,
   "description": "Mobile-first tactical 3D arena shooter for the browser",
   "type": "module",
