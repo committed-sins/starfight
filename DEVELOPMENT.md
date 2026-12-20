@@ -1,4 +1,7 @@
-# Starfight
+# Starfight – Entwicklung
+
+Spielerseite: [README.de.md](README.de.md) · English: [README.md](README.md)
+
 
 Taktischer Ego-Shooter (First Person) für den Browser, in erster Linie fürs Handy. Reines Three.js/WebGL, keine Engine.
 3 gegen 3 auf einer Karte mit echten Höhenunterschieden: Hügel, Flusstäler, Grate und Klippen.
@@ -19,7 +22,7 @@ Jeder andere statische Webserver funktioniert ebenso (die Seite muss über `http
 
 ## Veröffentlichen
 
-Öffentlich läuft das Spiel unter https://sf.jaedenar.mcm.cx als Docker-Container auf jaedenar. Veröffentlichte GitHub-Releases (`vX.Y.Z`) bauen Container-Images. Jaedenar prüft ungefähr alle zwei Minuten, ob ein neuer stabiler Release verfügbar ist. Einrichtung und Ablauf: [deploy/README.md](deploy/README.md).
+Öffentlich läuft das Spiel unter https://sf.jaedenar.mcm.cx als Docker-Container. Veröffentlichte GitHub-Releases (`vX.Y.Z`) bauen das öffentliche Image `ghcr.io/committed-sins/starfight`. Der Server prüft ungefähr alle zwei Minuten, ob ein neuer stabiler Release verfügbar ist. Einrichtung und Ablauf: [deploy/README.md](deploy/README.md).
 
 ## Spielprinzip
 
@@ -132,7 +135,7 @@ Die Empfindlichkeit fürs Umsehen, die Lautstärke und die Musik lassen sich im 
 | `src/loadout.js` | Waffen, Ausrüstung, Tarnmuster, Schwierigkeitsstufen, Tokens (Profil) |
 | `src/net.js` | WebSocket-Client für Mehrspieler-Räume |
 | `tools/serve.mjs` | Webserver und WebSocket-Relay für Räume (mit Limits für den öffentlichen Betrieb) |
-| `Dockerfile`, `deploy/` | Container, Compose-Datei und Deploy-Skript für jaedenar |
+| `Dockerfile`, `deploy/` | Container, Compose-Datei und Update-Skript für den Server |
 | `.github/workflows/release.yml` | Release → Image bauen und nach ghcr.io pushen |
 
 Zum Testen der Logik ohne Rendering: in der Browser-Konsole `game.simulate(30)` (30 Sekunden Spielzeit).

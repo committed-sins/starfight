@@ -1,4 +1,4 @@
-# Starfight on jaedenar. Lives in /opt/starfight next to update.sh.
+# Starfight on the server. Lives in /opt/starfight next to update.sh.
 # The container is capped hard so it can never take more than its share from other services on the host.
 # STARFIGHT_TAG pins a version (e.g. for a rollback); default follows the newest release.
 services:

@@ -32,7 +32,7 @@ https://sf.jaedenar.mcm.cx/
 
 Starfight ist ein Hobbyprojekt von **Michael und seinem Sohn**. Der Sohn denkt sich aus, was ins Spiel kommt, gemeinsam wird es gebaut und veröffentlicht. Alles im Spiel ist selbst erstellt: Gelände, Texturen, Himmel, Figuren und sogar die Geräusche werden beim Laden vom Programm erzeugt, es gibt keine gekauften oder kopierten Grafiken und Sounds. Gebaut mit [Three.js](https://threejs.org), ohne Spiele-Engine.
 
-Der Quellcode ist privat. Hier siehst du, was sich tut, und kannst mitreden.
+Der Quellcode liegt hier im Repository: Wie du das Spiel selbst startest, steht in [DEVELOPMENT.md](DEVELOPMENT.md). Außerdem siehst du hier, was sich tut, und kannst mitreden.
 
 ## Was steckt drin
 

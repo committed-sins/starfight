@@ -1,5 +1,6 @@
 # Publishing a GitHub release builds the image and pushes it to ghcr.io as :vX.Y.Z and :latest.
-# jaedenar has no inbound access for GitHub; a timer there pulls :latest and restarts the
+# The package ghcr.io/committed-sins/starfight is public, so the server pulls it without a token.
+# The server has no inbound access for GitHub; a timer there pulls :latest and restarts the
 # container when it changed (deploy/README.md). So only releases ever reach the server.
 name: Release
 
@@ -35,7 +36,7 @@ jobs:
           {
             echo "tags<<EOF"
             echo "$IMG:$TAG"
-            # pre-releases get their own tag only; jaedenar follows :latest
+            # pre-releases get their own tag only; the server follows :latest
             [ "$PRERELEASE" = "true" ] || echo "$IMG:latest"
             echo "EOF"
           } >> "$GITHUB_OUTPUT"
