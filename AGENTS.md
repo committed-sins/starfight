@@ -1,6 +1,6 @@
 # Starfight – guidance for AI agents and contributors
 
-Read this file first. Player-facing docs: [README.md](README.md) / [README.de.md](README.de.md); developer docs (German): [DEVELOPMENT.md](DEVELOPMENT.md); server: [deploy/README.md](deploy/README.md).
+Read this file first, then [docs/PROJECT_MEMORY.md](docs/PROJECT_MEMORY.md) (decisions, history, open ideas). Player-facing docs: [README.md](README.md) / [README.de.md](README.de.md); developer docs (German): [DEVELOPMENT.md](DEVELOPMENT.md); server: [deploy/README.md](deploy/README.md).
 
 ## Working with the people on this project
 
