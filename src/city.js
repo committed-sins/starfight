@@ -477,6 +477,9 @@ export function boxGeometry(list, uvScale = [0.25, 0.25], color) {
     q(P(x1, y0, z1), P(x1, y0, z0), P(x1, y1, z0), P(x1, y1, z1), [1, 0, 0], (p) => [-p[2], p[1]]);
     q(P(x0, y0, z0), P(x0, y0, z1), P(x0, y1, z1), P(x0, y1, z0), [-1, 0, 0], (p) => [p[2], p[1]]);
     q(P(x0, y1, z1), P(x1, y1, z1), P(x1, y1, z0), P(x0, y1, z0), [0, 1, 0], (p) => [p[0], p[2]]);
+    // underside only for raised boxes (floors, stairs, lintels, wall parts above windows): without it you
+    // look straight through them from below; boxes standing on the ground skip it
+    if (w.under) q(P(x0, y0, z0), P(x1, y0, z0), P(x1, y0, z1), P(x0, y0, z1), [0, -1, 0], (p) => [p[0], p[2]]);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
