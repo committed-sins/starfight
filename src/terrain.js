@@ -355,7 +355,7 @@ export class Terrain {
     const hash = (a, b) => { const v = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return v - Math.floor(v); };
     for (const w of C.walls) {
       const g = this.heightAt((w.x0 + w.x1) / 2, (w.z0 + w.z1) / 2);
-      w.g = g; w.y0 += g; w.y1 += g; w.k = 0.88 + hash(w.x0, w.z0) * 0.2;
+      w.under = w.y0 > 0; w.g = g; w.y0 += g; w.y1 += g; w.k = 0.88 + hash(w.x0, w.z0) * 0.2;
     }
     const wallGeo = boxGeometry(C.walls, [0.25, 0.25], (p, n, w) => {
       const ao = 0.5 + 0.5 * smoothstep(w.g - 0.3, w.g + 2.2, p[1]);
@@ -371,7 +371,7 @@ export class Terrain {
     const metal = [];
     const box = (x0, x1, y0, y1, z0, z1, col) => {
       const g = this.heightAt((x0 + x1) / 2, (z0 + z1) / 2);
-      metal.push({ x0, x1, y0: y0 + g, y1: y1 + g, z0, z1, col });
+      metal.push({ x0, x1, y0: y0 + g, y1: y1 + g, z0, z1, col, under: y0 > 0 });
     };
     for (const c of C.cars) {
       const ax = c.along === 'x', L = c.len / 2, o = (rnd() - 0.5) * 0.4;
