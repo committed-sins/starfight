@@ -15,9 +15,9 @@ Verbunden sind sie nur über das Docker-Netz `highgroup`. Caddy leitet HTTP und 
 
 ## Release und Updates
 
-Die Variablen `STARFIGHT_*` tragen noch den früheren Namen des Spiels. Images bis v0.0.10 liegen unter dem alten Namen `ghcr.io/committed-sins/starfight`, neuere unter `ghcr.io/high-group/highground`. Das neue Paket muss nach dem ersten Release öffentlich sein, sonst kann der Server es nicht ohne Anmeldung laden.
+Die Variablen `STARFIGHT_*` tragen noch den früheren Namen des Spiels. Images bis v0.0.10 liegen unter dem alten Namen `ghcr.io/committed-sins/starfight`, neuere unter `ghcr.io/highgroup-at/highground`. Das neue Paket muss nach dem ersten Release öffentlich sein, sonst kann der Server es nicht ohne Anmeldung laden.
 
-Ein veröffentlichter GitHub-Release mit Tag `vX.Y.Z` baut das Image `ghcr.io/high-group/highground:vX.Y.Z`. Stabile Releases aktualisieren auch `:latest`. Das Image ist öffentlich, der Server zieht es **ohne Anmeldung und ohne Token** aus GHCR. Der systemd-Timer prüft ungefähr alle zwei Minuten.
+Ein veröffentlichter GitHub-Release mit Tag `vX.Y.Z` baut das Image `ghcr.io/highgroup-at/highground:vX.Y.Z`. Stabile Releases aktualisieren auch `:latest`. Das Image ist öffentlich, der Server zieht es **ohne Anmeldung und ohne Token** aus GHCR. Der systemd-Timer prüft ungefähr alle zwei Minuten.
 
 Der Updater wartet beim Wechsel auf den Healthcheck und stellt bei einem Fehler die vorige gesunde Version wieder her. Für einen manuellen Rollback einen bekannten funktionierenden Tag in `/opt/highgroup/highground/.env` setzen und den Start mit `--wait` wiederholen.
 

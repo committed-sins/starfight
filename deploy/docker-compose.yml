@@ -6,7 +6,7 @@ name: highground
 
 services:
   highground:
-    image: ${STARFIGHT_IMAGE:-ghcr.io/high-group/highground:${STARFIGHT_TAG:-latest}}
+    image: ${STARFIGHT_IMAGE:-ghcr.io/highgroup-at/highground:${STARFIGHT_TAG:-latest}}
     container_name: highground
     restart: unless-stopped
     # no host port: only the reverse proxy in the network "highgroup" reaches highground:8080
