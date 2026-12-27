@@ -27,6 +27,7 @@ Highground is a realistic, first-person tactical arena shooter for the browser, 
 
 ## History
 
+- **2026-12-27** – The running version is easy to see: a badge next to the tokens in the start menu (tap it for the test code) and in the pause menu, instead of a small faint line at the bottom.
 - **2026-12-27** – Server log (`tools/monitor.mjs`, `src/presence.js`): players online, load, disconnect causes. Fixed in the same change: a client sending more than 120 messages in a second (e.g. the backlog after a short radio gap) froze the relay for everyone for up to a second or was disconnected, and malformed requests or a connection reset after "room full" ended the server process.
 - **2026-12-20** – v0.0.9: first release built from the public repository.
 - **2026-12-04** – v0.0.8: weekly test code, Geisterstadt, floors/roofs/stairs and Geisternacht released. Release notes are in English and do not mention the test code.
