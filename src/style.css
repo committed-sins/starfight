@@ -132,7 +132,7 @@ body.locked #desktopHelp { opacity: 0; transition: opacity 4s 3s; }
 .screen { position: fixed; inset: 0; z-index: 10; display: none; flex-direction: column; align-items: center; justify-content: center;
   padding: 20px; background: linear-gradient(180deg, rgba(10,14,22,.35), rgba(6,9,14,.88) 60%); text-align: center; overflow-y: auto; }
 .screen.show { display: flex; }
-.screen h1 { margin: 0 0 4px; font: 900 clamp(38px, 9vw, 72px)/1 system-ui; letter-spacing: 6px; text-shadow: 0 4px 20px rgba(0,0,0,.6); }
+.screen h1 { margin: 0 0 4px; font: 900 clamp(32px, 9vw, 72px)/1 system-ui; letter-spacing: 6px; text-shadow: 0 4px 20px rgba(0,0,0,.6); }
 .screen h1 span { color: #ffb23f; }
 .screen .tag { margin: 0 0 14px; opacity: .85; letter-spacing: 1px; }
 .screen ul { text-align: left; max-width: 600px; font-size: 14px; line-height: 1.45; opacity: .92; padding-left: 20px; margin: 0 0 12px;
