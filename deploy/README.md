@@ -120,7 +120,7 @@ journalctl -u highground-update.service -n 30 --no-pager
 
 ### 2. Reverse-Proxy
 
-Caddy braucht die Ports 80 und 443 für sich. Läuft dort schon ein anderer Proxy, zuerst *Umzug* lesen.
+Caddy braucht die Ports 80 und 443 für sich. Läuft dort schon ein anderer Proxy, zuerst *Umzug von einem anderen Stand* lesen.
 
 ```bash
 install -d -m 0755 /opt/highgroup-at/caddy/conf/sites
@@ -138,21 +138,23 @@ Ein weiteres Spiel bekommt einen eigenen Ordner, hängt sich ins Netz `highgroup
 docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile
 ```
 
-## Umzug von `/opt/starfight`
+## Umzug von einem anderen Stand
 
-Der alte und der neue Container haben verschiedene Namen und können nebeneinander laufen. Die Spieler merken nur das Umschalten des Proxys (laufende Mehrspieler-Matches brechen dabei ab).
+So wurde im Dezember 2026 von `/opt/starfight` und einem Proxy in einem fremden Stack umgestellt. Der alte und der neue Container können nebeneinander laufen, laufende Mehrspieler-Matches brechen nur beim Umschalten des Proxys ab.
 
-1. *Einrichtung 1* ausführen. Das Geheimnis `STARFIGHT_TEST_SECRET` aus `/opt/starfight/.env` übernehmen, sonst gelten andere Testcodes. `COMPOSE_FILE` und die Datei `docker-compose.server.yml` entfallen.
-2. Den bisherigen Proxy mit dem neuen Netz verbinden: `docker network connect highgroup <proxy-container>`. Das gilt nur, bis der Proxy-Container neu angelegt wird. Soll der bisherige Proxy länger bleiben, das Netz auch in dessen Compose-Datei eintragen.
-3. Im bisherigen Proxy das Ziel von `starfight:8080` auf `highground:8080` ändern, `highground.highgroup.at` und die Weiterleitung von `hg.highgroup.at` ergänzen (siehe `deploy/caddy/conf/sites/highground.caddy`) und neu laden. Alle Adressen im Browser prüfen, auch den Mehrspieler.
-4. Den alten Stand stilllegen. `/opt/starfight` erst löschen, wenn alles eine Weile läuft:
+1. Bisherigen Stand sichern, auch das Datenvolume des Proxys (Zertifikate). Dann *Einrichtung 1* ausführen und ein vorhandenes `STARFIGHT_TEST_SECRET` übernehmen, sonst gelten andere Testcodes.
+2. Den bisherigen Proxy mit dem neuen Netz verbinden: `docker network connect highgroup <proxy-container>`. Das gilt nur, bis der Proxy-Container neu angelegt wird, auch beim Zurückrollen.
+3. Im bisherigen Proxy die Adressen aus `deploy/caddy/conf/sites/highground.caddy` eintragen und neu laden. Er holt dabei schon die Zertifikate für neue Adressen. Alles prüfen, auch den Mehrspieler.
+4. Den neuen Proxy vorbereiten, aber noch nicht starten:
+   - **Alle** Adressen des bisherigen Proxys als Dateien nach `/opt/highgroup-at/caddy/conf/sites/` übernehmen und deren Container ins Netz `highgroup` hängen, sonst sind sie danach nicht mehr erreichbar. Liefert der bisherige Proxy selbst Seiten aus, kann er ohne Host-Ports als interner Container im Netz `highgroup` bleiben.
+   - Mit `docker compose create` die Volumes anlegen und die Zertifikate übernehmen, dann entfällt das neue Ausstellen:
 
-   ```bash
-   systemctl disable --now starfight-update.timer
-   docker stop starfight
-   docker update --restart=no starfight
-   ```
+     ```bash
+     docker run --rm -v <altes-volume>:/from:ro -v highgroup-caddy_data:/to caddy:2-alpine cp -a /from/. /to/
+     ```
 
-5. Den Proxy trennen: Vorher **alle** Adressen des bisherigen Proxys als Dateien nach `/opt/highgroup-at/caddy/conf/sites/` übernehmen und deren Container ins Netz `highgroup` hängen, sonst sind sie danach nicht mehr erreichbar. Dann mit `caddy validate` prüfen, den alten Proxy stoppen und sofort den neuen starten. Dabei sind die Seiten kurz weg, und Caddy holt neue Zertifikate.
+   - Mit `caddy validate` prüfen.
+5. Dem bisherigen Proxy die Host-Ports nehmen und sofort den neuen starten. Die Seiten sind dabei einige Sekunden weg.
+6. Den alten Stand stilllegen (Timer ausschalten, Container stoppen, `docker update --restart=no`). Den alten Ordner erst löschen, wenn alles eine Weile läuft.
 
-**Zurück**: Bis Schritt 4 genügt es, im Proxy wieder `starfight:8080` einzutragen. Nach Schritt 4 zuerst `docker start starfight` ausführen. Nach Schritt 5 den neuen Proxy stoppen und den alten starten.
+**Zurück**: Den neuen Proxy stoppen, den alten mit seiner gesicherten Konfiguration starten und wieder mit `highgroup` verbinden. Soll auch das Spiel zurück, im Proxy wieder den alten Container eintragen.
