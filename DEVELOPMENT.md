@@ -22,7 +22,7 @@ Jeder andere statische Webserver funktioniert ebenso (die Seite muss über `http
 
 ## Veröffentlichen
 
-Öffentlich läuft das Spiel unter https://sf.jaedenar.mcm.cx als Docker-Container. Veröffentlichte GitHub-Releases (`vX.Y.Z`) bauen das öffentliche Image `ghcr.io/high-group/highground`. Der Server prüft ungefähr alle zwei Minuten, ob ein neuer stabiler Release verfügbar ist. Einrichtung und Ablauf: [deploy/README.md](deploy/README.md).
+Öffentlich läuft das Spiel unter https://sf.jaedenar.mcm.cx als Docker-Container. Veröffentlichte GitHub-Releases (`vX.Y.Z`) bauen das öffentliche Image `ghcr.io/highgroup-at/highground`. Der Server prüft ungefähr alle zwei Minuten, ob ein neuer stabiler Release verfügbar ist. Einrichtung und Ablauf: [deploy/README.md](deploy/README.md).
 
 ## Spielprinzip
 
