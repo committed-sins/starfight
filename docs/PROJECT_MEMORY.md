@@ -4,12 +4,13 @@ Decisions, history and context that the code alone does not tell you. Keep this 
 
 ## Goal
 
-Starfight is a realistic, first-person tactical arena shooter for the browser, mainly played on phones in landscape mode. 3 vs 3 (humans and bots), on a map with real heights and valleys. The original ask (2026-11-28): "like a well-known mobile arena brawler, but 1000 times more realistic, with heights and valleys, mainly for phones". The name and codename is **Starfight**.
+Highground is a realistic, first-person tactical arena shooter for the browser, mainly played on phones in landscape mode. 3 vs 3 (humans and bots), on a map with real heights and valleys. The original ask (2026-11-28): "like a well-known mobile arena brawler, but 1000 times more realistic, with heights and valleys, mainly for phones". The game is called **Highground**; until 2026-12-27 its name was Starfight.
 
 ## Decisions (with reasons)
 
 | Date | Decision | Why |
 | --- | --- | --- |
+| 2026-12-27 | The game is renamed from Starfight to **Highground**. Technical names stay for now: repository, container image, the `STARFIGHT_*` variables, the image label and the `starfight-test:` prefix of the test codes. The localStorage key `starfight-profile-v1` stays for good. | The old name conflicts with another game. Renaming the image or variables without the server would break its updates, and a new storage key would delete every player's tokens and unlocks. |
 | 2026-12-27 | Players are counted by a random id that is replaced daily and stays in server memory; the log holds only totals and causes, no ids, names, room codes or addresses | The maintainers want to know how many different players are online and why connections drop, and children play too. |
 | 2026-12-20 | Code, showcase, issues and releases live together in the public repository `committed-sins/starfight`; the container image is public too | One repository instead of a private code repository plus a public showcase. The server pulls the image without a registry token, and release notes no longer have to be copied. |
 | 2026-12-27 | The code is licensed under PolyForm Noncommercial 1.0.0 (`LICENSE`) instead of "all rights reserved"; Three.js in `vendor/` stays under MIT | Others may use and change the code, but not commercially. The license does not restrict the copyright holders themselves, so donations or other income from the game stay possible for them. |

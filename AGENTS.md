@@ -1,4 +1,4 @@
-# Starfight – guidance for AI agents and contributors
+# Highground – guidance for AI agents and contributors
 
 Read this file first, then [docs/PROJECT_MEMORY.md](docs/PROJECT_MEMORY.md) (decisions, history, open ideas). Player-facing docs: [README.md](README.md) / [README.de.md](README.de.md); developer docs (German): [DEVELOPMENT.md](DEVELOPMENT.md); server: [deploy/README.md](deploy/README.md).
 
@@ -6,6 +6,7 @@ Read this file first, then [docs/PROJECT_MEMORY.md](docs/PROJECT_MEMORY.md) (dec
 
 - Talk to the maintainers in **German** (informal "du").
 - Code, code comments, commit messages and PR titles are **English**. Everything the player sees (UI, README, deploy docs) is **German**.
+- The game is called **Highground** (formerly Starfight). Write the new name everywhere people read it. `starfight` remains only in technical names (repository, container image, `STARFIGHT_*` variables, `starfight-profile-v1`, `starfight-test:`); do not rename those in passing, the server and saved player profiles depend on them.
 - Keep the game **original**: it was inspired by a mobile arena brawler, but use no names, characters, art, sounds, maps or other assets from existing games.
 
 ## Tech in one paragraph

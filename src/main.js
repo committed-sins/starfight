@@ -1,4 +1,4 @@
-// Starfight – first-person tactical arena: bootstrap, match rules, camera and render loop.
+// Highground – first-person tactical arena: bootstrap, match rules, camera and render loop.
 import * as THREE from 'three';
 import { Terrain } from './terrain.js';
 import { NavGrid } from './nav.js';

@@ -1,4 +1,4 @@
-# Starfight – Entwicklung
+# Highground – Entwicklung
 
 Spielerseite: [README.de.md](README.de.md) · English: [README.md](README.md)
 

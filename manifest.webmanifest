@@ -1,6 +1,6 @@
 {
-  "name": "Starfight",
-  "short_name": "Starfight",
+  "name": "Highground",
+  "short_name": "Highground",
   "start_url": "./index.html",
   "display": "fullscreen",
   "orientation": "landscape",
