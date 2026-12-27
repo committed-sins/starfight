@@ -67,4 +67,6 @@ Jede neue Version erscheint unter [Releases](../../releases) mit allen Änderung
 
 © Christian J. Resch & Michael J. Stallinger.
 
-Alle Rechte vorbehalten.
+Der Quellcode steht unter der [PolyForm Noncommercial License 1.0.0](LICENSE): Du darfst ihn für nichtkommerzielle Zwecke nutzen, verändern und weitergeben, wenn du die Lizenz und den Copyright-Hinweis mitgibst. Kommerzielle Nutzung braucht unsere Zustimmung.
+
+Three.js in `vendor/` fällt nicht darunter, dafür gilt weiter die eigene [MIT-Lizenz](vendor/three.LICENSE).
