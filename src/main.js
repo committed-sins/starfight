@@ -12,6 +12,7 @@ import { QUALITY, makeTextures, setupSky, terrainMaterial, makeGrass, waterMater
 import { angleDiff } from './util.js';
 import { Profile, DIFFICULTY, WEAPONS, CAMOS } from './loadout.js';
 import { Net } from './net.js';
+import { startPresence } from './presence.js';
 import { WORLDS } from './worlds.js';
 import { Destructibles } from './destructibles.js';
 import { GameAudio } from './audio.js';
@@ -335,7 +336,7 @@ class Game {
     this.mode = 'mp';
     this.net = new Net(room, name, this.profile.loadout(), (m) => this.onNet(m), () => {
       if (this.mode === 'mp') { this.hud.netError('Verbindung zum Server verloren.'); this.leaveRoom(); }
-    });
+    }, () => this.measure());
   }
 
   leaveRoom() {
@@ -886,7 +887,15 @@ class Game {
     }
   }
 
+  // average frames per second since the last call (null while the page is hidden)
+  measure() {
+    const now = performance.now(), ms = now - (this.measuredAt ?? now), n = this.framesDrawn || 0;
+    this.measuredAt = now; this.framesDrawn = 0;
+    return { fps: ms > 1000 && !document.hidden ? Math.round(n / ms * 1000) : null };
+  }
+
   frame() {
+    this.framesDrawn = (this.framesDrawn || 0) + 1;
     const raw = this.clock.getDelta();
     if (this.state === 'play') this.adaptResolution(raw);
     if (this.debug) {
@@ -1027,4 +1036,5 @@ class Game {
 }
 
 window.game = new Game();
+startPresence();
 document.body.classList.add('ready');

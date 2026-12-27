@@ -28,7 +28,35 @@ Danach die aktuelle `docker-compose.yml` nach `/opt/starfight/` kopieren (sie re
 | Dateisystem | schreibgeschützt, 8 MiB `/tmp` im RAM |
 | Rechte | eigener Benutzer im Container, keine Linux-Capabilities, `no-new-privileges` |
 | Logs | Rotation bei 5 MB, höchstens 2 Dateien |
-| Spielserver | höchstens 120 Verbindungen, 40 Räume, 64 KiB pro Nachricht, 120 Nachrichten/s pro Client |
+| Spielserver | höchstens 120 Verbindungen, 40 Räume, 64 KiB pro Nachricht, 120 Nachrichten/s pro Client (kurzzeitig 600 auf einmal) |
+
+## Protokoll: Spieler, Auslastung, Verbindungsabbrüche
+
+```bash
+docker logs starfight 2>&1 | grep '\[stats\]'                     # Spielerzahl und Auslastung, eine Zeile pro Minute
+docker logs starfight 2>&1 | grep -E '\[(disconnect|overload|refused|start|stop)\]'
+```
+
+Das Protokoll enthält keine Namen, Raumcodes, Adressen oder Kennungen. Gezählt wird über eine zufällige Kennung pro Browser, die täglich wechselt. Mit einem Update legt Docker den Container neu an, das alte Protokoll ist dann weg.
+
+| Zeile | Bedeutung |
+| --- | --- |
+| `[stats]` | `online` verschiedene Spieler mit offenem Spiel, `inRooms` davon im Mehrspieler, `peakToday` und `playersToday` (seit dem letzten Start). `cpuMax`, `throttledMax` (vom CPU-Limit gebremst), `mem`, `stallMax` (längster Stillstand des Servers). `rttMax` höchste Laufzeit in ms, `slowNet` Spieler über 250 ms, `slowPhones` und `slowHosts` Geräte unter 25 Bildern pro Sekunde. |
+| `[overload]` | Server stand über 250 ms still, wurde vom CPU-Limit gebremst oder hat über 90 % Speicher belegt. Ist `cpu` dabei niedrig, war der Rechner selbst ausgelastet. |
+| `[refused]` | Beitritt abgelehnt: `room-full` (6 Spieler), `too-many-rooms`, `server-full` |
+| `[start]` / `[stop]` | Ein `[start]` ohne `[stop]` davor heißt: abgestürzt oder wegen Speichermangel beendet. |
+
+| `cause` bei `[disconnect]` | Ursache |
+| --- | --- |
+| `left` | Spieler hat den Raum oder die Seite verlassen |
+| `server-overload` | Abbruch höchstens 15 s nach einem Engpass am Server (`detail` nennt ihn) |
+| `server-crash` / `server-restart` | Server war weg, vom Gerät nachgemeldet: ungeplant / geplant (Update) |
+| `player-network` | Leitung des Spielers, der Server war dabei nicht ausgelastet |
+| `app-in-background` | Spiel war am Handy im Hintergrund |
+| `flood` | Verbindung wegen zu großer Nachrichten getrennt |
+| `shutdown` | Server wurde geplant beendet |
+
+`player-network` ist ein Ausschluss: kein Engpass am Server und Spiel im Vordergrund. Ist nur `slowHosts` größer als 0, ruckelt es für den ganzen Raum wegen des Geräts, das den Raum führt. Dann hilft auch ein größerer Server nicht.
 
 ## Lokal testen
 
