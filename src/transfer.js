@@ -5,12 +5,14 @@
 // - a snapshot carries the totals ever handed over by its source, not just the latest amount
 // - the receiver remembers the totals per source and only credits the difference
 // So a snapshot that got lost can simply be sent again, and one that arrives twice is credited once.
-import { WEAPONS, GEAR, SPECIAL, CAMOS, DIFFICULTY } from './loadout.js';
+import { Profile, WEAPONS, GEAR, SPECIAL, CAMOS, DIFFICULTY } from './loadout.js';
 import { WORLDS } from './worlds.js';
 
 export const MOVE = { from: 'https://sf.jaedenar.mcm.cx', to: 'https://highground.highgroup.at' };
 const HASH = '#spielstand=';
 const LINK_MS = 10 * 60 * 1000; // a link passed on to somebody else is soon worthless
+const READY_MS = 5000;          // slower than that: play on the old address this time
+const LEAVE_MS = 8000;          // still here after that: the browser did not leave the page
 const SETTINGS = ['sf-vol', 'sf-music', 'sf-sens'];
 const MAX = 1e6;
 
@@ -66,7 +68,7 @@ export const onOldAddress = () => location.origin === MOVE.from;
 export const onNewAddress = () => location.origin === MOVE.to;
 
 // The new address allows this request only in versions that can also receive the progress (see /version in serve.mjs).
-export const newAddressReady = () => fetch(`${MOVE.to}/version`, { cache: 'no-store' }).then((r) => r.ok, () => false);
+export const newAddressReady = () => fetch(`${MOVE.to}/version`, { cache: 'no-store', signal: AbortSignal.timeout(READY_MS) }).then((r) => r.ok, () => false);
 
 export function moveToNewAddress(profile) {
   const s = packProgress(profile);
@@ -75,8 +77,18 @@ export function moveToNewAddress(profile) {
   s.settings = Object.fromEntries(SETTINGS.map((k) => [k, localStorage.getItem(k)]).filter(([, v]) => v !== null));
   const bytes = new TextEncoder().encode(JSON.stringify(s));
   const code = btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-  location.assign(`${MOVE.to}/${HASH}${code}`);
+  // keeps options such as ?q=0; replace: the back button must not lead here and be sent forward again
+  location.replace(`${MOVE.to}${location.pathname}${location.search}${HASH}${code}`);
   return true;
+}
+
+// Called before the game starts: the old address only passes players on, with their progress. This has to happen
+// in the browser, because a redirect by the server could not read the progress. Returns (and the game starts here
+// as usual) on every other address, and when the new one is not ready or the progress cannot be handed over.
+// The new address never sends anyone back by itself, so this cannot loop.
+export async function moveOnOpen() {
+  if (!onOldAddress() || !(await newAddressReady())) return;
+  if (moveToNewAddress(new Profile())) await new Promise((r) => { setTimeout(r, LEAVE_MS); });
 }
 
 // Called once at start, before the settings are read. Returns null without a link, { error } or what was added.

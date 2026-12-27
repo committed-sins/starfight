@@ -11,7 +11,7 @@ import { ViewModel } from './viewmodel.js';
 import { QUALITY, makeTextures, setupSky, terrainMaterial, makeGrass, waterMaterial, makeParticles } from './gfx.js';
 import { angleDiff } from './util.js';
 import { Profile, DIFFICULTY, WEAPONS, CAMOS } from './loadout.js';
-import { receiveProgress } from './transfer.js';
+import { receiveProgress, moveOnOpen } from './transfer.js';
 import { Net } from './net.js';
 import { startPresence } from './presence.js';
 import { WORLDS } from './worlds.js';
@@ -1037,6 +1037,7 @@ class Game {
   }
 }
 
+await moveOnOpen(); // the old address goes on to the new one here
 window.game = new Game();
 startPresence();
 document.body.classList.add('ready');

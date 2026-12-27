@@ -1,6 +1,6 @@
-# Both addresses serve the game directly. Do not redirect the old one: tokens and unlocks are stored
-# in the browser per address, so a redirect would cut players off
-# from their progress. The start menu of the old address offers to take it along.
+# Both addresses serve the game directly. Do not redirect the old one here: tokens and unlocks are stored
+# in the browser per address, so a redirect would cut players off from their progress. The game itself
+# takes the progress along and goes on to the new address when the old one is opened (src/transfer.js).
 highground.highgroup.at, sf.jaedenar.mcm.cx {
 	encode gzip
 	reverse_proxy highground:8080
