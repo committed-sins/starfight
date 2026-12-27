@@ -72,7 +72,7 @@ Alle Geräusche werden mit der Web Audio API erzeugt, ohne Audiodateien: Schüss
 ## Gegner, Tokens und Shop
 
 - **Schwierigkeit** (Startbildschirm): Leicht, Normal oder Schwer. Bots streuen stärker als du (Leicht 3,2-fach, Normal 2,2-fach, Schwer 1,4-fach), reagieren verzögert, zielen mit Fehlern, die mit der Entfernung wachsen, und schießen in kurzen Feuerstößen.
-- **Tokens** gibt es nach jedem Match: Sieg 100, Unentschieden 50, Niederlage 25, dazu 5 pro Abschuss. Leicht gibt 75 %, Schwer 150 %, Mehrspieler 120 %. Der Stand wird im Browser gespeichert (localStorage).
+- **Tokens** gibt es nach jedem Match: Sieg 100, Unentschieden 50, Niederlage 25, dazu 5 pro Abschuss. Leicht gibt 75 %, Schwer 150 %, Mehrspieler 120 %. Der Stand wird im Browser gespeichert (localStorage) und gilt pro Adresse. Beim Wechsel von der alten zur neuen Adresse nimmt ihn der Knopf „Jetzt umziehen“ im Startmenü mit.
 - **Shop**: Waffen (Sturmgewehr, Maschinenpistole, Präzisionsgewehr, Feuerstoßgewehr mit Dreierstößen, Schrotflinte, leichtes MG, Scharfschützengewehr mit Zielfernrohr), Spezialwaffen (Atombombe, siehe unten), Ausrüstung (Schutzweste, leichte Stiefel, Granatgurt, Sanitätsset) und Tarnmuster für die Waffe.
 
 ## Atombombe
@@ -133,6 +133,7 @@ Die Empfindlichkeit fürs Umsehen, die Lautstärke und die Musik lassen sich im 
 | `src/input.js` | Virtuelle Joysticks und Knöpfe, Tastatur/Maus |
 | `src/hud.js` | Anzeige, Minimap, Menüs, Shop, Lobby |
 | `src/loadout.js` | Waffen, Ausrüstung, Tarnmuster, Schwierigkeitsstufen, Tokens (Profil) |
+| `src/transfer.js` | Umzug des Spielstands von der alten zur neuen Adresse |
 | `src/net.js` | WebSocket-Client für Mehrspieler-Räume |
 | `src/presence.js` | meldet dem Server, dass die Seite offen ist (zufällige Kennung, wechselt täglich) |
 | `tools/serve.mjs` | Webserver und WebSocket-Relay für Räume (mit Limits für den öffentlichen Betrieb) |

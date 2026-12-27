@@ -11,6 +11,7 @@ import { ViewModel } from './viewmodel.js';
 import { QUALITY, makeTextures, setupSky, terrainMaterial, makeGrass, waterMaterial, makeParticles } from './gfx.js';
 import { angleDiff } from './util.js';
 import { Profile, DIFFICULTY, WEAPONS, CAMOS } from './loadout.js';
+import { receiveProgress } from './transfer.js';
 import { Net } from './net.js';
 import { startPresence } from './presence.js';
 import { WORLDS } from './worlds.js';
@@ -52,8 +53,9 @@ class Game {
     this.scene.add(hemi, sun, sun.target);
     this.scene.fog = new THREE.FogExp2(0xa9bccb, 0.0055);
 
-    this.audio = new GameAudio();
     this.profile = new Profile();
+    this.arrived = receiveProgress(this.profile); // progress brought along from the old address
+    this.audio = new GameAudio();
     this.texCache = {};
     // Control zone: on the hill top, or (Geisterstadt) a hidden flag that moves every match
     this.zone = { x: 0, z: 0, y: 0, radius: 7, owner: -1, progress: 0, spot: -1, found: [true, true], searched: [new Set(), new Set()], held: [0, 0] };

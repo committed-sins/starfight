@@ -4,6 +4,7 @@ import { GRENADE } from './combat.js';
 import { WEAPONS, GEAR, SPECIAL, CAMOS, DIFFICULTY } from './loadout.js';
 import { NUKE } from './nuke.js';
 import { WORLDS } from './worlds.js';
+import { MOVE, onOldAddress, onNewAddress, newAddressReady, moveToNewAddress } from './transfer.js';
 
 const $ = (id) => document.getElementById(id);
 const testError = (res) => ({
@@ -94,6 +95,13 @@ export class Hud {
     $('testInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') this.submitTest(); });
     $('btnTestOff').addEventListener('click', () => { this.g.setCheat(false); this.toast('Testmodus beendet'); });
     $('btnMpLeave').addEventListener('click', () => { this.g.leaveRoom(); this.showScreen('start'); });
+    // change of address: the old one offers to move, the new one reports what arrived
+    $('btnMove').addEventListener('click', () => {
+      if (onNewAddress()) location.assign(MOVE.from);
+      else if (!moveToNewAddress(this.g.profile)) this.toast('Dein Browser kann den Spielstand gerade nicht übertragen.', 3500);
+    });
+    if (onOldAddress()) newAddressReady().then((ok) => { this.canMove = ok; this.refreshMove(); });
+    this.g.profile.watch(() => this.refreshMenu());
     this.refreshMenu();
     const sens = $('sens');
     sens.value = this.g.input.sensitivity;
@@ -139,6 +147,7 @@ export class Hud {
 
   refreshMenu() {
     const p = this.g.profile;
+    this.refreshMove();
     for (const el of document.querySelectorAll('.tokens')) el.textContent = p.tokens;
     for (const b of document.querySelectorAll('#diffSel button')) b.classList.toggle('on', b.dataset.d === p.difficulty);
     const w = this.g.net && !this.g.net.isHost ? this.g.lobbyWorld : p.world;
@@ -150,6 +159,26 @@ export class Hud {
       b.textContent = locked ? `🔒 ${W.name} ${Math.min(p.wins, W.unlock.wins)}/${W.unlock.wins}` : W.name;
       b.title = locked ? W.unlock.text : '';
     }
+  }
+
+  refreshMove() {
+    const p = this.g.profile, a = this.g.arrived, host = (url) => url.replace('https://', '');
+    let text = '', button = '';
+    if (onOldAddress() && this.canMove) {
+      text = p.out && !p.tokens ? `Dein Spielstand ist auf ${host(MOVE.to)} umgezogen.`
+        : `Highground zieht um auf ${host(MOVE.to)}. Dein Spielstand kommt mit.`;
+      button = p.out && !p.tokens ? 'Dort weiterspielen' : 'Jetzt umziehen';
+    } else if (onNewAddress()) {
+      const parts = a && !a.error ? [a.tokens && `+${a.tokens} Tokens`, a.items && `+${a.items} ${a.items === 1 ? 'Gegenstand' : 'Gegenstände'}`,
+        a.worlds && `+${a.worlds} ${a.worlds === 1 ? 'Welt' : 'Welten'}`].filter(Boolean) : [];
+      if (a?.error) { text = 'Der Spielstand kam nicht an. Er ist nicht verloren, versuch es einfach nochmal.'; button = 'Nochmal holen'; }
+      else if (a) text = parts.length ? `Dein Spielstand ist da: ${parts.join(', ')}` : 'Dein Spielstand ist schon hier.';
+      else if (!Object.keys(p.received).length) { text = `Bisher auf ${host(MOVE.from)} gespielt?`; button = 'Spielstand holen'; }
+    }
+    $('move').hidden = !text;
+    $('moveText').textContent = text;
+    $('btnMove').hidden = !button;
+    $('btnMove').textContent = button;
   }
 
   openTest(code = '', res = null) {
