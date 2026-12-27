@@ -1,0 +1,31 @@
+# Reverse proxy for all games, independent of every game stack. Lives in /opt/highgroup/caddy.
+# Each game brings its own file in conf/sites/ and joins the network "highgroup".
+name: highgroup-caddy
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    container_name: highgroup-caddy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"      # HTTP/3
+    volumes:
+      # the whole directory, so edited files show up in the container
+      - ./conf:/etc/caddy:ro
+      - data:/data         # certificates, keep this volume
+      - config:/config
+    networks: [highgroup]
+    logging:
+      driver: json-file
+      options: { max-size: "5m", max-file: "2" }
+
+volumes:
+  data:
+  config:
+
+networks:
+  highgroup:
+    name: highgroup
+    external: true

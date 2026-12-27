@@ -1,0 +1,2 @@
+# One file per game, so a game can be added or moved without touching the others.
+import sites/*.caddy

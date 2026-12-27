@@ -68,5 +68,5 @@ Test mode unlocks everything (`Profile.has(id)` for shop items, `Profile.isUnloc
 | `src/loadout.js` | weapons, gear, camos, difficulty, tokens; profile in localStorage (`starfight-profile-v1`, keep the key or migrate) |
 | `src/net.js`, `tools/serve.mjs` | WebSocket client, static server + room relay |
 | `src/presence.js`, `tools/monitor.mjs` | anonymous daily visit id and presence report; server log with player count, load and disconnect causes (never log ids, names, room codes or addresses) |
-| `Dockerfile`, `deploy/`, `.github/workflows/release.yml` | container, server setup, release pipeline |
+| `Dockerfile`, `deploy/`, `.github/workflows/release.yml` | container, server setup (`deploy/caddy/`: reverse proxy shared by all games), release pipeline |
 | `README.md`, `README.de.md`, `screenshots/`, `.github/ISSUE_TEMPLATE/` | public showcase and issue forms (English and German) |
