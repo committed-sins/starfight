@@ -4,7 +4,7 @@
 
 **A tactical first-person shooter for the browser, made for phones.** 3 vs 3 on maps with real heights and valleys: hills, river valleys, ridges and cliffs. Whoever holds the high ground sees further.
 
-### 🎮 [Play now: sf.jaedenar.mcm.cx](https://sf.jaedenar.mcm.cx)
+### 🎮 [Play now: highground.highgroup.at](https://highground.highgroup.at)
 
 Runs right in the browser, nothing to install. Best played in landscape on a phone, or with mouse and keyboard on a computer. The game itself is in German.
 
@@ -26,7 +26,7 @@ A whole new map, not just new weather: a deserted city overgrown by nature. Roof
 
 ## URL
 
-https://sf.jaedenar.mcm.cx/
+https://highground.highgroup.at/
 
 ## Self-made
 
@@ -61,7 +61,7 @@ Have an idea, or something doesn't work? [Open an issue](../../issues/new/choose
 
 ## News
 
-Every new version shows up under [Releases](../../releases) with all changes. The game at [sf.jaedenar.mcm.cx](https://sf.jaedenar.mcm.cx) updates itself, and the running version is shown next to your tokens on the start screen.
+Every new version shows up under [Releases](../../releases) with all changes. The game at [highground.highgroup.at](https://highground.highgroup.at) updates itself, and the running version is shown next to your tokens on the start screen.
 
 ---
 
