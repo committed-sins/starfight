@@ -1,5 +1,5 @@
 # Publishing a GitHub release builds the image and pushes it to ghcr.io as :vX.Y.Z and :latest.
-# The package ghcr.io/committed-sins/starfight is public, so the server pulls it without a token.
+# The package ghcr.io/high-group/highground is public, so the server pulls it without a token.
 # The server has no inbound access for GitHub; a timer there pulls :latest and restarts the
 # container when it changed (deploy/README.md). So only releases ever reach the server.
 name: Release
@@ -31,7 +31,7 @@ jobs:
           PRERELEASE: ${{ github.event.release.prerelease }}
         run: |
           echo "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' || { echo "Release tag must look like v1.2.3, got $TAG"; exit 1; }
-          IMG=ghcr.io/committed-sins/starfight
+          IMG=ghcr.io/high-group/highground
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           {
             echo "tags<<EOF"
