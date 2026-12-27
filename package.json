@@ -1,6 +1,6 @@
 {
   "name": "highground",
-  "version": "0.0.11",
+  "version": "0.1.0",
   "private": true,
   "description": "Mobile-first tactical 3D arena shooter for the browser",
   "license": "PolyForm-Noncommercial-1.0.0",
