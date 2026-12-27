@@ -1,22 +1,35 @@
-# Starfight auf dem Server betreiben
+# Highground auf dem Server betreiben
 
-Zieladresse ist **https://sf.jaedenar.mcm.cx**. Ein Caddy-Reverse-Proxy leitet HTTP und WebSockets im gemeinsamen Docker-Netz an `starfight:8080` weiter. Starfight veröffentlicht auf dem Server keinen Host-Port, und GitHub braucht keinen Zugang zum Server: Der Server holt sich neue Versionen selbst.
+Zieladresse ist **https://hg.highgroup.at**. Die bisherige Adresse https://sf.jaedenar.mcm.cx bleibt vorerst zusätzlich gültig. Tokens und Freischaltungen liegen im Browser und gelten pro Adresse: Wer zur neuen Adresse wechselt, fängt dort bei null an. Deshalb liefern beide Adressen das Spiel direkt aus, ohne Weiterleitung. Im Mehrspieler landen alle auf demselben Server und können sich über beide Adressen in einem Raum treffen.
+
+Jedes Spiel hat seinen eigenen Ordner und seinen eigenen Container, der Reverse-Proxy (Caddy) läuft getrennt davon. So lässt sich ein Spiel einzeln aktualisieren oder auf einen anderen Server umziehen:
+
+```text
+/opt/highgroup/
+├── caddy/              Reverse-Proxy für alle Spiele (Vorlage: deploy/caddy/)
+│   └── conf/sites/     eine Datei pro Spiel, z. B. highground.caddy
+└── highground/         docker-compose.yml, update.sh, .env
+```
+
+Verbunden sind sie nur über das Docker-Netz `highgroup`. Caddy leitet HTTP und WebSockets an `highground:8080` weiter. Highground veröffentlicht auf dem Server keinen Host-Port, und GitHub braucht keinen Zugang zum Server: Der Server holt sich neue Versionen selbst.
 
 ## Release und Updates
 
+Das Image und die Variablen `STARFIGHT_*` tragen noch den früheren Namen des Spiels.
+
 Ein veröffentlichter GitHub-Release mit Tag `vX.Y.Z` baut das Image `ghcr.io/committed-sins/starfight:vX.Y.Z`. Stabile Releases aktualisieren auch `:latest`. Das Image ist öffentlich, der Server zieht es **ohne Anmeldung und ohne Token** aus GHCR. Der systemd-Timer prüft ungefähr alle zwei Minuten.
 
-Der Updater wartet beim Wechsel auf den Healthcheck und stellt bei einem Fehler die vorige gesunde Version wieder her. Für einen manuellen Rollback einen bekannten funktionierenden Tag in `/opt/starfight/.env` setzen und den Start mit `--wait` wiederholen.
+Der Updater wartet beim Wechsel auf den Healthcheck und stellt bei einem Fehler die vorige gesunde Version wieder her. Für einen manuellen Rollback einen bekannten funktionierenden Tag in `/opt/highgroup/highground/.env` setzen und den Start mit `--wait` wiederholen.
 
 ## Testcodes
 
-Der Testmodus (alles freigeschaltet) braucht einen Code, der jeden Montag um 0:00 Uhr Wiener Zeit wechselt. Der Server berechnet ihn aus einem Geheimnis, das nur in `/opt/starfight/.env` steht und nie im Repository oder im Browser landet:
+Der Testmodus (alles freigeschaltet) braucht einen Code, der jeden Montag um 0:00 Uhr Wiener Zeit wechselt. Der Server berechnet ihn aus einem Geheimnis, das nur in `/opt/highgroup/highground/.env` steht und nie im Repository oder im Browser landet:
 
 ```dotenv
 STARFIGHT_TEST_SECRET=<mindestens 12 Zeichen, z. B. aus: node tools/testcode.mjs --new-secret>
 ```
 
-Danach die aktuelle `docker-compose.yml` nach `/opt/starfight/` kopieren (sie reicht die Variable an den Container weiter) und den Container neu starten. Ohne die Variable sind Testcodes aus. Den Code der Woche zeigt `node tools/testcode.mjs` auf dem eigenen Rechner (fragt nach dem Geheimnis). Falsche Versuche sind auf 10 pro 10 Minuten und Adresse begrenzt.
+Danach die aktuelle `docker-compose.yml` nach `/opt/highgroup/highground/` kopieren (sie reicht die Variable an den Container weiter) und den Container neu starten. Ohne die Variable sind Testcodes aus. Den Code der Woche zeigt `node tools/testcode.mjs` auf dem eigenen Rechner (fragt nach dem Geheimnis). Falsche Versuche sind auf 10 pro 10 Minuten und Adresse begrenzt.
 
 ## Grenzen des Containers
 
@@ -33,8 +46,8 @@ Danach die aktuelle `docker-compose.yml` nach `/opt/starfight/` kopieren (sie re
 ## Protokoll: Spieler, Auslastung, Verbindungsabbrüche
 
 ```bash
-docker logs starfight 2>&1 | grep '\[stats\]'                     # Spielerzahl und Auslastung, eine Zeile pro Minute
-docker logs starfight 2>&1 | grep -E '\[(disconnect|overload|refused|start|stop)\]'
+docker logs highground 2>&1 | grep '\[stats\]'                     # Spielerzahl und Auslastung, eine Zeile pro Minute
+docker logs highground 2>&1 | grep -E '\[(disconnect|overload|refused|start|stop)\]'
 ```
 
 Das Protokoll enthält keine Namen, Raumcodes, Adressen oder Kennungen. Gezählt wird über eine zufällige Kennung pro Browser, die täglich wechselt. Mit einem Update legt Docker den Container neu an, das alte Protokoll ist dann weg.
@@ -61,69 +74,85 @@ Das Protokoll enthält keine Namen, Raumcodes, Adressen oder Kennungen. Gezählt
 ## Lokal testen
 
 ```bash
-docker build -t starfight:test .
-docker run --rm -p 127.0.0.1:8090:8080 --read-only --cpus 1 --memory 512m starfight:test
+docker build -t highground:test .
+docker run --rm -p 127.0.0.1:8090:8080 --read-only --cpus 1 --memory 512m highground:test
 # http://localhost:8090
 ```
 
-Die Loopback-Bindung in `docker-compose.yml` und `Caddyfile.snippet` eignet sich für lokales Testen oder Caddy direkt auf dem Host. Für den Server gilt der Docker-Netzwerkaufbau unter *Einrichtung*.
-
 ## Einrichtung
 
-Als Root aus einem Checkout dieses Repositorys:
+Als Root aus einem Checkout dieses Repositorys. Der DNS-Eintrag für `hg.highgroup.at` muss auf den Server zeigen, bevor Caddy ein Zertifikat holen kann.
+
+### 1. Spiel
 
 ```bash
-useradd --system --create-home --shell /usr/sbin/nologin starfight
-usermod -aG docker starfight          # gleichwertig mit Root, Dateien bleiben daher im Besitz von Root
-install -d -o root -g starfight -m 0750 /opt/starfight
-install -o root -g starfight -m 0640 deploy/docker-compose.yml /opt/starfight/
-install -o root -g starfight -m 0750 deploy/update.sh /opt/starfight/
-docker network create starfight       # gemeinsames Netz für Starfight und den Reverse-Proxy
+useradd --system --create-home --shell /usr/sbin/nologin highground
+usermod -aG docker highground         # gleichwertig mit Root, Dateien bleiben daher im Besitz von Root
+install -d -o root -g root -m 0755 /opt/highgroup
+install -d -o root -g highground -m 0750 /opt/highgroup/highground
+install -o root -g highground -m 0640 deploy/docker-compose.yml /opt/highgroup/highground/
+install -o root -g highground -m 0750 deploy/update.sh /opt/highgroup/highground/
+docker network create highgroup       # gemeinsames Netz für die Spiele und den Reverse-Proxy
 ```
 
-Wenn der Reverse-Proxy selbst in Docker läuft, entfernt ein Override `/opt/starfight/docker-compose.server.yml` die Portfreigabe und hängt Starfight in das externe Netz:
-
-```yaml
-services:
-  starfight:
-    ports: !reset []
-
-networks:
-  starfight:
-    name: starfight
-    external: true
-```
-
-`/opt/starfight/.env` (Rechte wie oben, `0640`):
+`/opt/highgroup/highground/.env` (Rechte wie oben, `0640`):
 
 ```dotenv
-COMPOSE_FILE=docker-compose.yml:docker-compose.server.yml
-STARFIGHT_TAG=v0.0.9        # für den Erststart fest, später entfernen, dann gilt :latest
+STARFIGHT_TAG=v0.0.10       # für den Erststart fest, später entfernen, dann gilt :latest
+STARFIGHT_TEST_SECRET=      # siehe Testcodes, leer = aus
 ```
 
 Erststart und Prüfung:
 
 ```bash
-sudo -u starfight -H sh -eu -c 'cd /opt/starfight && docker compose pull starfight && docker compose up -d --wait --wait-timeout 120 starfight'
-docker inspect -f '{{.State.Health.Status}}' starfight      # erwartet: healthy
+sudo -u highground -H sh -eu -c 'cd /opt/highgroup/highground && docker compose pull && docker compose up -d --wait --wait-timeout 120'
+docker inspect -f '{{.State.Health.Status}}' highground     # erwartet: healthy
 ```
 
-Den Reverse-Proxy mit dem Netz `starfight` verbinden und `reverse_proxy starfight:8080` eintragen (Vorlage: `Caddyfile.snippet`, dort für Caddy direkt auf dem Host). Danach `STARFIGHT_TAG` aus `.env` entfernen und die automatischen Updates einschalten:
+Danach `STARFIGHT_TAG` aus `.env` entfernen und die automatischen Updates einschalten:
 
 ```bash
-install -m 0644 deploy/starfight-update.service deploy/starfight-update.timer /etc/systemd/system/
+install -m 0644 deploy/highground-update.service deploy/highground-update.timer /etc/systemd/system/
 systemctl daemon-reload
-systemctl enable --now starfight-update.timer
-journalctl -u starfight-update.service -n 30 --no-pager
+systemctl enable --now highground-update.timer
+journalctl -u highground-update.service -n 30 --no-pager
 ```
 
-### Umstellung von der früheren Anmeldung mit Token
+### 2. Reverse-Proxy
 
-Frühere Installationen haben sich mit `docker login ghcr.io` und einem Token angemeldet. Seit das Image öffentlich ist, ist das nicht mehr nötig:
+Caddy braucht die Ports 80 und 443 für sich. Läuft dort schon ein anderer Proxy, zuerst *Umzug* lesen.
 
 ```bash
-sudo -u starfight -H docker logout ghcr.io
-sudo -u starfight -H sh -c 'cd /opt/starfight && docker compose pull starfight'
+install -d -m 0755 /opt/highgroup/caddy/conf/sites
+install -m 0644 deploy/caddy/docker-compose.yml /opt/highgroup/caddy/
+install -m 0644 deploy/caddy/conf/Caddyfile /opt/highgroup/caddy/conf/
+install -m 0644 deploy/caddy/conf/sites/highground.caddy /opt/highgroup/caddy/conf/sites/
+cd /opt/highgroup/caddy
+docker compose run --rm caddy caddy validate --config /etc/caddy/Caddyfile
+docker compose up -d
 ```
 
-Klappt der Pull ohne Anmeldung, kann der Token auf GitHub gelöscht werden.
+Ein weiteres Spiel bekommt einen eigenen Ordner, hängt sich ins Netz `highgroup` und legt eine Datei in `conf/sites/` ab. Neu laden ohne Unterbrechung:
+
+```bash
+docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile
+```
+
+## Umzug von `/opt/starfight`
+
+Der alte und der neue Container haben verschiedene Namen und können nebeneinander laufen. Die Spieler merken nur das Umschalten des Proxys (laufende Mehrspieler-Matches brechen dabei ab).
+
+1. *Einrichtung 1* ausführen. Das Geheimnis `STARFIGHT_TEST_SECRET` aus `/opt/starfight/.env` übernehmen, sonst gelten andere Testcodes. `COMPOSE_FILE` und die Datei `docker-compose.server.yml` entfallen.
+2. Den bisherigen Proxy mit dem neuen Netz verbinden: `docker network connect highgroup <proxy-container>`. Das gilt nur, bis der Proxy-Container neu angelegt wird. Soll der bisherige Proxy länger bleiben, das Netz auch in dessen Compose-Datei eintragen.
+3. Im bisherigen Proxy das Ziel von `starfight:8080` auf `highground:8080` ändern, `hg.highgroup.at` ergänzen und neu laden. Beide Adressen im Browser prüfen, auch den Mehrspieler.
+4. Den alten Stand stilllegen. `/opt/starfight` erst löschen, wenn alles eine Weile läuft:
+
+   ```bash
+   systemctl disable --now starfight-update.timer
+   docker stop starfight
+   docker update --restart=no starfight
+   ```
+
+5. Den Proxy trennen: Vorher **alle** Adressen des bisherigen Proxys als Dateien nach `/opt/highgroup/caddy/conf/sites/` übernehmen und deren Container ins Netz `highgroup` hängen, sonst sind sie danach nicht mehr erreichbar. Dann mit `caddy validate` prüfen, den alten Proxy stoppen und sofort den neuen starten. Dabei sind die Seiten kurz weg, und Caddy holt neue Zertifikate.
+
+**Zurück**: Bis Schritt 4 genügt es, im Proxy wieder `starfight:8080` einzutragen. Nach Schritt 4 zuerst `docker start starfight` ausführen. Nach Schritt 5 den neuen Proxy stoppen und den alten starten.

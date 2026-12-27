@@ -1,0 +1,6 @@
+# Both addresses serve the game directly. Do not redirect the old one: tokens and unlocks are stored
+# in the browser per address, so a redirect would cut players off from their progress.
+hg.highgroup.at, sf.jaedenar.mcm.cx {
+	encode gzip
+	reverse_proxy highground:8080
+}

@@ -1,5 +1,5 @@
 // Server log for operators: how many different players are online, how healthy the server is, and why
-// connections ended. Writes one line per event to stdout (`docker logs starfight`), key=value.
+// connections ended. Writes one line per event to stdout (`docker logs highground`), key=value.
 // Privacy: players are counted by a random id that changes daily. Ids stay in memory; the log never
 // contains ids, names, room codes or addresses.
 import { readFileSync } from 'node:fs';
