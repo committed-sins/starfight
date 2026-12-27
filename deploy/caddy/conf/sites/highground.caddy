@@ -1,7 +1,12 @@
 # Both addresses serve the game directly. Do not redirect the old one: tokens and unlocks are stored
 # in the browser per address, so a redirect would cut players off
 # from their progress. The start menu of the old address offers to take it along.
-hg.highgroup.at, sf.jaedenar.mcm.cx {
+highground.highgroup.at, sf.jaedenar.mcm.cx {
 	encode gzip
 	reverse_proxy highground:8080
+}
+
+# Short address, only for typing. It never serves the game, so no progress can end up on it.
+hg.highgroup.at {
+	redir https://highground.highgroup.at{uri}
 }
