@@ -10,6 +10,7 @@ Starfight is a realistic, first-person tactical arena shooter for the browser, m
 
 | Date | Decision | Why |
 | --- | --- | --- |
+| 2026-12-27 | Players are counted by a random id that is replaced daily and stays in server memory; the log holds only totals and causes, no ids, names, room codes or addresses | The maintainers want to know how many different players are online and why connections drop, and children play too. |
 | 2026-12-20 | Code, showcase, issues and releases live together in the public repository `committed-sins/starfight`; the container image is public too | One repository instead of a private code repository plus a public showcase. The server pulls the image without a registry token, and release notes no longer have to be copied. |
 | 2026-12-27 | The code is licensed under PolyForm Noncommercial 1.0.0 (`LICENSE`) instead of "all rights reserved"; Three.js in `vendor/` stays under MIT | Others may use and change the code, but not commercially. The license does not restrict the copyright holders themselves, so donations or other income from the game stay possible for them. |
 | 2026-12-04 | Geisterstadt gets climbable two-storey buildings (stairs, first floor, flat roof) as walkable "slabs" separate from the heightmap, and a night variant "Geisternacht" (own world `citynight`, locked until 6 wins): moon and stars, fire barrels, player flashlight, enemies spotted at half range unless near a fire. Bots still navigate on the ground only (2D nav grid). | The maintainers asked for floors to climb, roofs, stairs and a night in the Geisterstadt. Slabs keep the heightmap and nav untouched; a separate night world keeps the day map fair and gives a second unlock goal. Only a few real lights (0/2/4 by quality) because every light makes all shaders more expensive on phones. |
@@ -25,6 +26,7 @@ Starfight is a realistic, first-person tactical arena shooter for the browser, m
 
 ## History
 
+- **2026-12-27** – Server log (`tools/monitor.mjs`, `src/presence.js`): players online, load, disconnect causes. Fixed in the same change: a client sending more than 120 messages in a second (e.g. the backlog after a short radio gap) froze the relay for everyone for up to a second or was disconnected, and malformed requests or a connection reset after "room full" ended the server process.
 - **2026-12-20** – v0.0.9: first release built from the public repository.
 - **2026-12-04** – v0.0.8: weekly test code, Geisterstadt, floors/roofs/stairs and Geisternacht released. Release notes are in English and do not mention the test code.
 - **2026-12-04** – Geisterstadt floors and night: about 4 climbable ruins per map with two stair flights, a first floor with holes and a flat roof with cover blocks (`storeys` in `src/city.js`, slab API in `src/terrain.js`, fighters and grenades respect slabs). New world Geisternacht (`citynight`): night sky shader, 12 instanced fire barrels (`makeFires`), flashlight SpotLight, owl in the ambience, own music style, unlock after 6 wins. Balance check: 20 headless 2v2 matches on Geisterstadt 8:12, 16 on Geisternacht 10:6.

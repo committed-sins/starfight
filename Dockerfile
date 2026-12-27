@@ -10,7 +10,7 @@ WORKDIR /app
 COPY --chown=root:root package.json index.html manifest.webmanifest ./
 COPY --chown=root:root src ./src
 COPY --chown=root:root vendor ./vendor
-COPY --chown=root:root tools/serve.mjs tools/weekcode.mjs ./tools/
+COPY --chown=root:root tools/serve.mjs tools/weekcode.mjs tools/monitor.mjs ./tools/
 
 ARG VERSION=dev
 ENV STARFIGHT_VERSION=${VERSION}

@@ -134,7 +134,9 @@ Die Empfindlichkeit fürs Umsehen, die Lautstärke und die Musik lassen sich im 
 | `src/hud.js` | Anzeige, Minimap, Menüs, Shop, Lobby |
 | `src/loadout.js` | Waffen, Ausrüstung, Tarnmuster, Schwierigkeitsstufen, Tokens (Profil) |
 | `src/net.js` | WebSocket-Client für Mehrspieler-Räume |
+| `src/presence.js` | meldet dem Server, dass die Seite offen ist (zufällige Kennung, wechselt täglich) |
 | `tools/serve.mjs` | Webserver und WebSocket-Relay für Räume (mit Limits für den öffentlichen Betrieb) |
+| `tools/monitor.mjs` | Server-Protokoll: Spielerzahl, Auslastung, Ursachen von Verbindungsabbrüchen |
 | `Dockerfile`, `deploy/` | Container, Compose-Datei und Update-Skript für den Server |
 | `.github/workflows/release.yml` | Release → Image bauen und nach ghcr.io pushen |
 
