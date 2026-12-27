@@ -3,6 +3,7 @@
   "version": "0.0.10",
   "private": true,
   "description": "Mobile-first tactical 3D arena shooter for the browser",
+  "license": "PolyForm-Noncommercial-1.0.0",
   "type": "module",
   "scripts": {
     "start": "node tools/serve.mjs",
