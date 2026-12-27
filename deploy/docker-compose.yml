@@ -1,12 +1,12 @@
 # Highground on the server. Lives in /opt/highgroup/highground next to update.sh.
 # The container is capped hard so it can never take more than its share from other services on the host.
-# The image and the STARFIGHT_* variables keep the old name until the repository moves.
+# The STARFIGHT_* variables keep the old name of the game.
 # STARFIGHT_TAG pins a version (e.g. for a rollback); default follows the newest release.
 name: highground
 
 services:
   highground:
-    image: ${STARFIGHT_IMAGE:-ghcr.io/committed-sins/starfight:${STARFIGHT_TAG:-latest}}
+    image: ${STARFIGHT_IMAGE:-ghcr.io/high-group/highground:${STARFIGHT_TAG:-latest}}
     container_name: highground
     restart: unless-stopped
     # no host port: only the reverse proxy in the network "highgroup" reaches highground:8080
