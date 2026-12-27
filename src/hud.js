@@ -95,9 +95,10 @@ export class Hud {
     $('testInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') this.submitTest(); });
     $('btnTestOff').addEventListener('click', () => { this.g.setCheat(false); this.toast('Testmodus beendet'); });
     $('btnMpLeave').addEventListener('click', () => { this.g.leaveRoom(); this.showScreen('start'); });
-    // change of address: the old one offers to move, the new one reports what arrived
+    // change of address: the old one normally passes players on before the game starts (moveOnOpen) and offers
+    // it here if that was not possible; the new one reports what arrived
     $('btnMove').addEventListener('click', () => {
-      if (onNewAddress()) location.assign(MOVE.from);
+      if (onNewAddress()) location.assign(MOVE.from + location.pathname + location.search);
       else if (!moveToNewAddress(this.g.profile)) this.toast('Dein Browser kann den Spielstand gerade nicht übertragen.', 3500);
     });
     if (onOldAddress()) newAddressReady().then((ok) => { this.canMove = ok; this.refreshMove(); });
@@ -168,11 +169,13 @@ export class Hud {
       text = p.out && !p.tokens ? `Dein Spielstand ist auf ${host(MOVE.to)} umgezogen.`
         : `Highground zieht um auf ${host(MOVE.to)}. Dein Spielstand kommt mit.`;
       button = p.out && !p.tokens ? 'Dort weiterspielen' : 'Jetzt umziehen';
+    } else if (onOldAddress() && p.out && this.canMove === false) {
+      text = `${host(MOVE.to)} ist gerade nicht erreichbar. Dein Spielstand ist sicher, neue Tokens kommen später dazu.`;
     } else if (onNewAddress()) {
       const parts = a && !a.error ? [a.tokens && `+${a.tokens} Tokens`, a.items && `+${a.items} ${a.items === 1 ? 'Gegenstand' : 'Gegenstände'}`,
         a.worlds && `+${a.worlds} ${a.worlds === 1 ? 'Welt' : 'Welten'}`].filter(Boolean) : [];
       if (a?.error) { text = 'Der Spielstand kam nicht an. Er ist nicht verloren, versuch es einfach nochmal.'; button = 'Nochmal holen'; }
-      else if (a) text = parts.length ? `Dein Spielstand ist da: ${parts.join(', ')}` : 'Dein Spielstand ist schon hier.';
+      else if (a) text = parts.length ? `Dein Spielstand ist da: ${parts.join(', ')}` : `Highground ist umgezogen. Die neue Adresse ist ${host(MOVE.to)}.`;
       else if (!Object.keys(p.received).length) { text = `Bisher auf ${host(MOVE.from)} gespielt?`; button = 'Spielstand holen'; }
     }
     $('move').hidden = !text;
