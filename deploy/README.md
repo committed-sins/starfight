@@ -1,6 +1,6 @@
 # Highground auf dem Server betreiben
 
-Zieladresse ist **https://hg.highgroup.at**. Die bisherige Adresse https://sf.jaedenar.mcm.cx bleibt vorerst zusätzlich gültig. Tokens und Freischaltungen liegen im Browser und gelten pro Adresse: Das Startmenü der alten Adresse bietet deshalb an, mit dem Spielstand umzuziehen, sobald die neue Adresse erreichbar ist. Beide Adressen liefern das Spiel direkt aus. Eine Weiterleitung würde den Spielern diesen Umzug nehmen, die alte Adresse muss also ohne Weiterleitung bestehen bleiben, bis alle gewechselt haben. Im Mehrspieler landen alle auf demselben Server und können sich über beide Adressen in einem Raum treffen.
+Zieladresse ist **https://highground.highgroup.at**, die Kurzadresse https://hg.highgroup.at leitet dorthin weiter. Die bisherige Adresse https://sf.jaedenar.mcm.cx bleibt vorerst zusätzlich gültig. Tokens und Freischaltungen liegen im Browser und gelten pro Adresse: Das Startmenü der alten Adresse bietet deshalb an, mit dem Spielstand umzuziehen, sobald die neue Adresse erreichbar ist. Die alte und die neue Adresse liefern das Spiel direkt aus. Eine Weiterleitung würde den Spielern diesen Umzug nehmen, die alte Adresse muss also ohne Weiterleitung bestehen bleiben, bis alle gewechselt haben. Im Mehrspieler landen alle auf demselben Server und können sich über beide Adressen in einem Raum treffen.
 
 Jedes Spiel hat seinen eigenen Ordner und seinen eigenen Container, der Reverse-Proxy (Caddy) läuft getrennt davon. So lässt sich ein Spiel einzeln aktualisieren oder auf einen anderen Server umziehen:
 
@@ -81,7 +81,7 @@ docker run --rm -p 127.0.0.1:8090:8080 --read-only --cpus 1 --memory 512m highgr
 
 ## Einrichtung
 
-Als Root aus einem Checkout dieses Repositorys. Der DNS-Eintrag für `hg.highgroup.at` muss auf den Server zeigen, bevor Caddy ein Zertifikat holen kann.
+Als Root aus einem Checkout dieses Repositorys. Die DNS-Einträge für `highground.highgroup.at` und `hg.highgroup.at` müssen auf den Server zeigen, bevor Caddy Zertifikate holen kann.
 
 ### 1. Spiel
 
@@ -144,7 +144,7 @@ Der alte und der neue Container haben verschiedene Namen und können nebeneinand
 
 1. *Einrichtung 1* ausführen. Das Geheimnis `STARFIGHT_TEST_SECRET` aus `/opt/starfight/.env` übernehmen, sonst gelten andere Testcodes. `COMPOSE_FILE` und die Datei `docker-compose.server.yml` entfallen.
 2. Den bisherigen Proxy mit dem neuen Netz verbinden: `docker network connect highgroup <proxy-container>`. Das gilt nur, bis der Proxy-Container neu angelegt wird. Soll der bisherige Proxy länger bleiben, das Netz auch in dessen Compose-Datei eintragen.
-3. Im bisherigen Proxy das Ziel von `starfight:8080` auf `highground:8080` ändern, `hg.highgroup.at` ergänzen und neu laden. Beide Adressen im Browser prüfen, auch den Mehrspieler.
+3. Im bisherigen Proxy das Ziel von `starfight:8080` auf `highground:8080` ändern, `highground.highgroup.at` und die Weiterleitung von `hg.highgroup.at` ergänzen (siehe `deploy/caddy/conf/sites/highground.caddy`) und neu laden. Alle Adressen im Browser prüfen, auch den Mehrspieler.
 4. Den alten Stand stilllegen. `/opt/starfight` erst löschen, wenn alles eine Weile läuft:
 
    ```bash

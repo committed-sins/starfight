@@ -8,7 +8,7 @@
 import { WEAPONS, GEAR, SPECIAL, CAMOS, DIFFICULTY } from './loadout.js';
 import { WORLDS } from './worlds.js';
 
-export const MOVE = { from: 'https://sf.jaedenar.mcm.cx', to: 'https://hg.highgroup.at' };
+export const MOVE = { from: 'https://sf.jaedenar.mcm.cx', to: 'https://highground.highgroup.at' };
 const HASH = '#spielstand=';
 const LINK_MS = 10 * 60 * 1000; // a link passed on to somebody else is soon worthless
 const SETTINGS = ['sf-vol', 'sf-music', 'sf-sens'];
