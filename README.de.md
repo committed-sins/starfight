@@ -4,7 +4,7 @@
 
 **Taktischer Ego-Shooter im Browser, gemacht fürs Handy.** 3 gegen 3 auf Karten mit echten Höhen und Tiefen: Hügel, Flusstäler, Grate und Klippen. Wer oben steht, sieht weiter.
 
-### 🎮 [Jetzt spielen: sf.jaedenar.mcm.cx](https://sf.jaedenar.mcm.cx)
+### 🎮 [Jetzt spielen: highground.highgroup.at](https://highground.highgroup.at)
 
 Läuft direkt im Browser, ohne Installation. Am besten im Querformat auf dem Handy, am PC mit Maus und Tastatur.
 
@@ -26,7 +26,7 @@ Eine ganz neue Karte, nicht nur neues Wetter: eine verlassene Stadt, die sich di
 
 ## URL
 
-https://sf.jaedenar.mcm.cx/
+https://highground.highgroup.at/
 
 ## Selbst gemacht
 
@@ -61,7 +61,7 @@ Du hast eine Idee oder etwas funktioniert nicht? Dann [schreib uns ein Issue](..
 
 ## Neuigkeiten
 
-Jede neue Version erscheint unter [Releases](../../releases) mit allen Änderungen. Das Spiel unter [sf.jaedenar.mcm.cx](https://sf.jaedenar.mcm.cx) aktualisiert sich automatisch, die laufende Version steht im Startbildschirm neben den Tokens.
+Jede neue Version erscheint unter [Releases](../../releases) mit allen Änderungen. Das Spiel unter [highground.highgroup.at](https://highground.highgroup.at) aktualisiert sich automatisch, die laufende Version steht im Startbildschirm neben den Tokens.
 
 ---
 
