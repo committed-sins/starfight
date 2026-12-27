@@ -1,4 +1,4 @@
-# Starfight: static game files + WebSocket relay, no dependencies.
+# Highground: static game files + WebSocket relay, no dependencies.
 FROM node:22-alpine
 
 ENV NODE_ENV=production \

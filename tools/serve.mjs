@@ -1,4 +1,4 @@
-// Starfight server without dependencies: static files + WebSocket relay for multiplayer rooms.
+// Highground server without dependencies: static files + WebSocket relay for multiplayer rooms.
 //   npm start            -> http://localhost:5173
 //   npm run start:lan    -> also reachable from phones in the same network
 // Public deployments (see deploy/) run it in a container behind a reverse proxy. Limits below keep
@@ -255,7 +255,7 @@ for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => {
 server.listen(port, host, () => {
   monitor.line('start', { version });
   monitor.start();
-  console.log(`Starfight läuft auf http://localhost:${port}`);
+  console.log(`Highground läuft auf http://localhost:${port}`);
   if (testOn) console.log('  Testcodes: an');
   if (host === '0.0.0.0') for (const ifs of Object.values(networkInterfaces())) for (const i of ifs || [])
     if (i.family === 'IPv4' && !i.internal) console.log(`  im WLAN: http://${i.address}:${port}`);
