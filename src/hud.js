@@ -87,8 +87,8 @@ export class Hud {
     document.addEventListener('pointerlockchange', () => {
       if (!document.pointerLockElement && this.g.state === 'play' && !this.g.input.touchMode) this.g.pause();
     });
-    fetch('version').then((r) => (r.ok ? r.text() : '')).then((v) => { if (v) $('version').textContent = `Version ${v.trim()}`; }).catch(() => {});
-    // test code: tap the version line in the start menu (or open the game with ?test)
+    fetch('version').then((r) => (r.ok ? r.text() : '')).then((v) => { if (v) this.showVersion(v.trim()); }).catch(() => {});
+    // test code: tap the version badge in the start menu (or open the game with ?test)
     $('version').addEventListener('click', () => this.openTest());
     $('btnTestOk').addEventListener('click', () => this.submitTest());
     $('testInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') this.submitTest(); });
@@ -181,6 +181,10 @@ export class Hud {
 
   onWorldChange() { this.mapImage = this.renderHeightImage(); }
 
+  // "v1.2.3" (release tag) or "1.2.3" (package.json) in the start and pause menu
+  showVersion(v) {
+    for (const id of ['version', 'pauseVersion']) { $(id).textContent = `Version ${v.replace(/^v(?=\d)/, '')}`; $(id).hidden = false; }
+  }
   toast(msg, ms = 2200) {
     const el = $('toast');
     el.textContent = msg; el.classList.add('show');

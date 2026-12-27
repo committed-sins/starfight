@@ -83,7 +83,7 @@ Spezialwaffe aus dem Shop (800 Tokens, danach unter *Spezialwaffen* an- und absc
 - **Werfen**: Bei 100 % den Knopf ☢ halten (am PC **B**), der Ring zeigt den Explosionsradius, loslassen wirft. Die Bombe piept 4 Sekunden lang immer schneller, Gegner sehen einen roten Warnring und bekommen eine Warnung – genug Zeit zum Weglaufen.
 - **Explosion**: 14 m Radius mit Lichtblitz, Feuerball, Pilzwolke und Druckwelle. In der Mitte tödlich, nach außen schwächer; hinter Deckung kommt nur rund ein Drittel an. Kisten im Umkreis gehen kaputt. Das eigene Team bleibt verschont, du selbst nicht.
 - **Strahlung**: Danach bleibt 35 Sekunden lang eine grünlich-gelbe Wolke mit Strahlungszeichen (12 m Radius). Wer drin steht, verliert jede Sekunde Leben – auch dein eigenes Team. Der Geigerzähler knackt, je näher du kommst. In den letzten 10 Sekunden wird die Wolke kleiner und schwächer. Auf der Minimap ist sie grün markiert.
-- **Testmodus**: Braucht den Testcode der Woche (Versionszeile unten im Startmenü antippen oder `?test` hinter die Adresse hängen). Dann ist alles freigeschaltet: Waffen, Ausrüstung, Tarnmuster und Welten. Allein gegen Bots ist die Atombombe sofort bereit und unbegrenzt, dafür gibt es keine Tokens. Der Code wechselt jeden Montag.
+- **Testmodus**: Braucht den Testcode der Woche (Versionsanzeige neben den Tokens im Startmenü antippen oder `?test` hinter die Adresse hängen). Dann ist alles freigeschaltet: Waffen, Ausrüstung, Tarnmuster und Welten. Allein gegen Bots ist die Atombombe sofort bereit und unbegrenzt, dafür gibt es keine Tokens. Der Code wechselt jeden Montag.
 - **Damit nicht alle nur noch Bomben werfen**: hoher Preis, Aufladung durch gutes Spielen, nur **1× pro Match** und pro Team immer nur eine Bombe oder Strahlungswolke gleichzeitig. Auf *Schwer* hat je Team ein Bot ebenfalls eine Atombombe.
 
 ## Mehrspieler
@@ -110,7 +110,7 @@ Technik: Jedes Gerät simuliert seine eigene Spielfigur und meldet Position, Sch
 | Laden | R | Nachladen |
 | „II“ oben links | Esc | Pause: weiterspielen oder Spiel verlassen (im Mehrspieler läuft das Match weiter) |
 
-Die Empfindlichkeit fürs Umsehen, die Lautstärke und die Musik lassen sich im Startbildschirm einstellen, die Musik auch im Pausenmenü. Unten im Startbildschirm steht die laufende Version.
+Die Empfindlichkeit fürs Umsehen, die Lautstärke und die Musik lassen sich im Startbildschirm einstellen, die Musik auch im Pausenmenü. Die laufende Version steht im Startbildschirm neben den Tokens und im Pausenmenü.
 
 ## Aufbau
 

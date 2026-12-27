@@ -61,7 +61,7 @@ Have an idea, or something doesn't work? [Open an issue](../../issues/new/choose
 
 ## News
 
-Every new version shows up under [Releases](../../releases) with all changes. The game at [sf.jaedenar.mcm.cx](https://sf.jaedenar.mcm.cx) updates itself, and the running version is shown at the bottom of the start screen.
+Every new version shows up under [Releases](../../releases) with all changes. The game at [sf.jaedenar.mcm.cx](https://sf.jaedenar.mcm.cx) updates itself, and the running version is shown next to your tokens on the start screen.
 
 ---
 

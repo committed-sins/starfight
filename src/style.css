@@ -215,7 +215,11 @@ body.ready #btnStart { opacity: 1; pointer-events: auto; }
 #btnPause { display: block; line-height: 40px; }
 body:not(.touch) #btnPause { opacity: .7; }
 #pause .row { margin-top: 10px; }
-.hint.version { opacity: .45; font-size: 11px; margin-top: 2px; }
+.infoRow { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; margin: 0 0 12px; }
+.infoRow .tokens-bar { margin: 0; }
+.version { font-size: 15px; font-weight: 700; color: #ffd27a; background: rgba(0,0,0,.35); padding: 4px 12px; border-radius: 20px; margin: 0; }
+#pauseVersion { margin-bottom: 12px; }
+.version[hidden] { display: none; }
 #version { pointer-events: auto; cursor: pointer; }
 body.cheat #version::after { content: ' · Testmodus'; color: #ffe08a; }
 #test label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; margin: 6px auto; width: 240px; text-align: left; }

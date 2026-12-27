@@ -61,7 +61,7 @@ Du hast eine Idee oder etwas funktioniert nicht? Dann [schreib uns ein Issue](..
 
 ## Neuigkeiten
 
-Jede neue Version erscheint unter [Releases](../../releases) mit allen Änderungen. Das Spiel unter [sf.jaedenar.mcm.cx](https://sf.jaedenar.mcm.cx) aktualisiert sich automatisch, die laufende Version steht unten im Startbildschirm.
+Jede neue Version erscheint unter [Releases](../../releases) mit allen Änderungen. Das Spiel unter [sf.jaedenar.mcm.cx](https://sf.jaedenar.mcm.cx) aktualisiert sich automatisch, die laufende Version steht im Startbildschirm neben den Tokens.
 
 ---
 
