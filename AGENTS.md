@@ -66,6 +66,7 @@ Test mode unlocks everything (`Profile.has(id)` for shop items, `Profile.isUnloc
 | `src/hud.js`, `index.html`, `src/style.css` | HUD, minimap, menus, shop, lobby |
 | `src/input.js` | touch sticks/buttons, keyboard/mouse, pointer lock |
 | `src/loadout.js` | weapons, gear, camos, difficulty, tokens; profile in localStorage (`starfight-profile-v1`, keep the key or migrate) |
+| `src/transfer.js` | moves the progress from the old address to the new one; `packProgress`/`mergeProgress` are independent of the link (idempotent per source), reuse them for accounts |
 | `src/net.js`, `tools/serve.mjs` | WebSocket client, static server + room relay |
 | `src/presence.js`, `tools/monitor.mjs` | anonymous daily visit id and presence report; server log with player count, load and disconnect causes (never log ids, names, room codes or addresses) |
 | `Dockerfile`, `deploy/`, `.github/workflows/release.yml` | container, server setup (`deploy/caddy/`: reverse proxy shared by all games), release pipeline |

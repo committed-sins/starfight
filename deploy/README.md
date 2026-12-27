@@ -1,6 +1,6 @@
 # Highground auf dem Server betreiben
 
-Zieladresse ist **https://hg.highgroup.at**. Die bisherige Adresse https://sf.jaedenar.mcm.cx bleibt vorerst zusätzlich gültig. Tokens und Freischaltungen liegen im Browser und gelten pro Adresse: Wer zur neuen Adresse wechselt, fängt dort bei null an. Deshalb liefern beide Adressen das Spiel direkt aus, ohne Weiterleitung. Im Mehrspieler landen alle auf demselben Server und können sich über beide Adressen in einem Raum treffen.
+Zieladresse ist **https://hg.highgroup.at**. Die bisherige Adresse https://sf.jaedenar.mcm.cx bleibt vorerst zusätzlich gültig. Tokens und Freischaltungen liegen im Browser und gelten pro Adresse: Das Startmenü der alten Adresse bietet deshalb an, mit dem Spielstand umzuziehen, sobald die neue Adresse erreichbar ist. Beide Adressen liefern das Spiel direkt aus. Eine Weiterleitung würde den Spielern diesen Umzug nehmen, die alte Adresse muss also ohne Weiterleitung bestehen bleiben, bis alle gewechselt haben. Im Mehrspieler landen alle auf demselben Server und können sich über beide Adressen in einem Raum treffen.
 
 Jedes Spiel hat seinen eigenen Ordner und seinen eigenen Container, der Reverse-Proxy (Caddy) läuft getrennt davon. So lässt sich ein Spiel einzeln aktualisieren oder auf einen anderen Server umziehen:
 

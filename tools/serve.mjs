@@ -54,7 +54,8 @@ const server = createServer(async (req, res) => {
   if (url.pathname === '/healthz') { res.writeHead(200, { 'content-type': 'text/plain' }).end('ok'); return; }
   if (url.pathname === '/testcode') { testCode(req, res); return; }
   if (url.pathname === '/presence') { presence(req, res); return; }
-  if (url.pathname === '/version') { res.writeHead(200, { 'content-type': 'text/plain', 'cache-control': 'no-cache' }).end(version); return; }
+  // readable from other addresses: the old address asks the new one whether players can move there (src/transfer.js)
+  if (url.pathname === '/version') { res.writeHead(200, { 'content-type': 'text/plain', 'cache-control': 'no-cache', 'access-control-allow-origin': '*' }).end(version); return; }
   path = path.replace(/\\/g, '/');
   if (!PUBLIC.test(path)) { res.writeHead(404).end('not found'); return; }
   try {

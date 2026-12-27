@@ -81,19 +81,32 @@ const KEY = 'starfight-profile-v1';
 
 export class Profile {
   constructor() {
-    let d = {};
-    try { d = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { d = {}; }
-    this.tokens = d.tokens ?? 0;
-    this.owned = new Set(d.owned ?? ['rifle', 'black']);
+    const d = this.sync();
     this.weapon = d.weapon ?? 'rifle';
     this.camo = d.camo ?? 'black';
     this.gear = new Set(d.gear ?? []);       // equipped gear (all owned gear can be equipped)
     this.difficulty = d.difficulty ?? 'normal';
     this.world = d.world ?? 'green';
     this.name = d.name ?? '';
+    this.cheat = false;                      // weekly test code active: everything usable, never saved
+  }
+  // Reads the progress (not the choices) from storage; also when another tab of the game has changed it,
+  // so that this tab does not write back tokens that were spent or moved there.
+  sync() {
+    let d = {};
+    try { d = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { d = {}; }
+    this.tokens = d.tokens ?? 0;
+    this.owned = new Set(d.owned ?? ['rifle', 'black']);
     this.unlocks = new Set(d.unlocks ?? []); // earned unlocks (world ids)
     this.wins = d.wins ?? 0;                  // wins that count towards unlocks
-    this.cheat = false;                      // weekly test code active: everything usable, never saved
+    this.out = d.out ?? null;                // handed over to another address so far: { id, tokens } (transfer.js)
+    this.received = d.received ?? {};        // taken over so far per source id: { tokens, wins }
+    return d;
+  }
+  // calls fn whenever another tab has changed the progress, or the page comes back from the browser's back/forward cache
+  watch(fn) {
+    addEventListener('storage', (e) => { if (e.key === KEY || e.key === null) { this.sync(); fn(); } });
+    addEventListener('pageshow', (e) => { if (e.persisted) { this.sync(); fn(); } });
   }
   // owned, or lent by the test code (shop items)
   has(id) { return !!this.cheat || this.owned.has(id); }
@@ -101,7 +114,7 @@ export class Profile {
     localStorage.setItem(KEY, JSON.stringify({
       tokens: this.tokens, owned: [...this.owned], weapon: this.weapon, camo: this.camo,
       gear: [...this.gear], difficulty: this.difficulty, world: this.world, name: this.name,
-      unlocks: [...this.unlocks], wins: this.wins,
+      unlocks: [...this.unlocks], wins: this.wins, out: this.out ?? undefined, received: this.received,
     }));
   }
   // Locked content (e.g. the Geisterstadt) is only ever checked through this; the weekly test code sets cheat.
