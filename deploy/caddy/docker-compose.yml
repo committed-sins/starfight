@@ -1,4 +1,4 @@
-# Reverse proxy for all games, independent of every game stack. Lives in /opt/highgroup/caddy.
+# Reverse proxy for all games, independent of every game stack. Lives in /opt/highgroup-at/caddy.
 # Each game brings its own file in conf/sites/ and joins the network "highgroup".
 name: highgroup-caddy
 

@@ -1,4 +1,4 @@
-# Highground on the server. Lives in /opt/highgroup/highground next to update.sh.
+# Highground on the server. Lives in /opt/highgroup-at/highground next to update.sh.
 # The container is capped hard so it can never take more than its share from other services on the host.
 # The STARFIGHT_* variables keep the old name of the game.
 # STARFIGHT_TAG pins a version (e.g. for a rollback); default follows the newest release.
@@ -13,7 +13,7 @@ services:
     environment:
       MAX_CLIENTS: "120"
       MAX_ROOMS: "40"
-      # weekly test codes; set the secret in /opt/highgroup/highground/.env, empty = test codes off
+      # weekly test codes; set the secret in /opt/highgroup-at/highground/.env, empty = test codes off
       STARFIGHT_TEST_SECRET: ${STARFIGHT_TEST_SECRET:-}
     cpus: "1.0"
     mem_limit: 512m

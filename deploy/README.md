@@ -5,7 +5,7 @@ Zieladresse ist **https://highground.highgroup.at**, die Kurzadresse https://hg.
 Jedes Spiel hat seinen eigenen Ordner und seinen eigenen Container, der Reverse-Proxy (Caddy) läuft getrennt davon. So lässt sich ein Spiel einzeln aktualisieren oder auf einen anderen Server umziehen:
 
 ```text
-/opt/highgroup/
+/opt/highgroup-at/
 ├── caddy/              Reverse-Proxy für alle Spiele (Vorlage: deploy/caddy/)
 │   └── conf/sites/     eine Datei pro Spiel, z. B. highground.caddy
 └── highground/         docker-compose.yml, update.sh, .env
@@ -19,17 +19,17 @@ Die Variablen `STARFIGHT_*` tragen noch den früheren Namen des Spiels. Images b
 
 Ein veröffentlichter GitHub-Release mit Tag `vX.Y.Z` baut das Image `ghcr.io/highgroup-at/highground:vX.Y.Z`. Stabile Releases aktualisieren auch `:latest`. Das Image ist öffentlich, der Server zieht es **ohne Anmeldung und ohne Token** aus GHCR. Der systemd-Timer prüft ungefähr alle zwei Minuten.
 
-Der Updater wartet beim Wechsel auf den Healthcheck und stellt bei einem Fehler die vorige gesunde Version wieder her. Für einen manuellen Rollback einen bekannten funktionierenden Tag in `/opt/highgroup/highground/.env` setzen und den Start mit `--wait` wiederholen.
+Der Updater wartet beim Wechsel auf den Healthcheck und stellt bei einem Fehler die vorige gesunde Version wieder her. Für einen manuellen Rollback einen bekannten funktionierenden Tag in `/opt/highgroup-at/highground/.env` setzen und den Start mit `--wait` wiederholen.
 
 ## Testcodes
 
-Der Testmodus (alles freigeschaltet) braucht einen Code, der jeden Montag um 0:00 Uhr Wiener Zeit wechselt. Der Server berechnet ihn aus einem Geheimnis, das nur in `/opt/highgroup/highground/.env` steht und nie im Repository oder im Browser landet:
+Der Testmodus (alles freigeschaltet) braucht einen Code, der jeden Montag um 0:00 Uhr Wiener Zeit wechselt. Der Server berechnet ihn aus einem Geheimnis, das nur in `/opt/highgroup-at/highground/.env` steht und nie im Repository oder im Browser landet:
 
 ```dotenv
 STARFIGHT_TEST_SECRET=<mindestens 12 Zeichen, z. B. aus: node tools/testcode.mjs --new-secret>
 ```
 
-Danach die aktuelle `docker-compose.yml` nach `/opt/highgroup/highground/` kopieren (sie reicht die Variable an den Container weiter) und den Container neu starten. Ohne die Variable sind Testcodes aus. Den Code der Woche zeigt `node tools/testcode.mjs` auf dem eigenen Rechner (fragt nach dem Geheimnis). Falsche Versuche sind auf 10 pro 10 Minuten und Adresse begrenzt.
+Danach die aktuelle `docker-compose.yml` nach `/opt/highgroup-at/highground/` kopieren (sie reicht die Variable an den Container weiter) und den Container neu starten. Ohne die Variable sind Testcodes aus. Den Code der Woche zeigt `node tools/testcode.mjs` auf dem eigenen Rechner (fragt nach dem Geheimnis). Falsche Versuche sind auf 10 pro 10 Minuten und Adresse begrenzt.
 
 ## Grenzen des Containers
 
@@ -88,14 +88,14 @@ Als Root aus einem Checkout dieses Repositorys. Die DNS-Einträge für `highgrou
 ```bash
 useradd --system --create-home --shell /usr/sbin/nologin highground
 usermod -aG docker highground         # gleichwertig mit Root, Dateien bleiben daher im Besitz von Root
-install -d -o root -g root -m 0755 /opt/highgroup
-install -d -o root -g highground -m 0750 /opt/highgroup/highground
-install -o root -g highground -m 0640 deploy/docker-compose.yml /opt/highgroup/highground/
-install -o root -g highground -m 0750 deploy/update.sh /opt/highgroup/highground/
+install -d -o root -g root -m 0755 /opt/highgroup-at
+install -d -o root -g highground -m 0750 /opt/highgroup-at/highground
+install -o root -g highground -m 0640 deploy/docker-compose.yml /opt/highgroup-at/highground/
+install -o root -g highground -m 0750 deploy/update.sh /opt/highgroup-at/highground/
 docker network create highgroup       # gemeinsames Netz für die Spiele und den Reverse-Proxy
 ```
 
-`/opt/highgroup/highground/.env` (Rechte wie oben, `0640`):
+`/opt/highgroup-at/highground/.env` (Rechte wie oben, `0640`):
 
 ```dotenv
 STARFIGHT_TAG=vX.Y.Z        # erster Release unter dem neuen Image-Namen, später entfernen, dann gilt :latest
@@ -105,7 +105,7 @@ STARFIGHT_TEST_SECRET=      # siehe Testcodes, leer = aus
 Erststart und Prüfung:
 
 ```bash
-sudo -u highground -H sh -eu -c 'cd /opt/highgroup/highground && docker compose pull && docker compose up -d --wait --wait-timeout 120'
+sudo -u highground -H sh -eu -c 'cd /opt/highgroup-at/highground && docker compose pull && docker compose up -d --wait --wait-timeout 120'
 docker inspect -f '{{.State.Health.Status}}' highground     # erwartet: healthy
 ```
 
@@ -123,11 +123,11 @@ journalctl -u highground-update.service -n 30 --no-pager
 Caddy braucht die Ports 80 und 443 für sich. Läuft dort schon ein anderer Proxy, zuerst *Umzug* lesen.
 
 ```bash
-install -d -m 0755 /opt/highgroup/caddy/conf/sites
-install -m 0644 deploy/caddy/docker-compose.yml /opt/highgroup/caddy/
-install -m 0644 deploy/caddy/conf/Caddyfile /opt/highgroup/caddy/conf/
-install -m 0644 deploy/caddy/conf/sites/highground.caddy /opt/highgroup/caddy/conf/sites/
-cd /opt/highgroup/caddy
+install -d -m 0755 /opt/highgroup-at/caddy/conf/sites
+install -m 0644 deploy/caddy/docker-compose.yml /opt/highgroup-at/caddy/
+install -m 0644 deploy/caddy/conf/Caddyfile /opt/highgroup-at/caddy/conf/
+install -m 0644 deploy/caddy/conf/sites/highground.caddy /opt/highgroup-at/caddy/conf/sites/
+cd /opt/highgroup-at/caddy
 docker compose run --rm caddy caddy validate --config /etc/caddy/Caddyfile
 docker compose up -d
 ```
@@ -153,6 +153,6 @@ Der alte und der neue Container haben verschiedene Namen und können nebeneinand
    docker update --restart=no starfight
    ```
 
-5. Den Proxy trennen: Vorher **alle** Adressen des bisherigen Proxys als Dateien nach `/opt/highgroup/caddy/conf/sites/` übernehmen und deren Container ins Netz `highgroup` hängen, sonst sind sie danach nicht mehr erreichbar. Dann mit `caddy validate` prüfen, den alten Proxy stoppen und sofort den neuen starten. Dabei sind die Seiten kurz weg, und Caddy holt neue Zertifikate.
+5. Den Proxy trennen: Vorher **alle** Adressen des bisherigen Proxys als Dateien nach `/opt/highgroup-at/caddy/conf/sites/` übernehmen und deren Container ins Netz `highgroup` hängen, sonst sind sie danach nicht mehr erreichbar. Dann mit `caddy validate` prüfen, den alten Proxy stoppen und sofort den neuen starten. Dabei sind die Seiten kurz weg, und Caddy holt neue Zertifikate.
 
 **Zurück**: Bis Schritt 4 genügt es, im Proxy wieder `starfight:8080` einzutragen. Nach Schritt 4 zuerst `docker start starfight` ausführen. Nach Schritt 5 den neuen Proxy stoppen und den alten starten.
