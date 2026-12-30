@@ -1,7 +1,7 @@
 // HTML overlay: crosshair, scores, health, ammo, kill feed, minimap, damage indicators, menus.
 import { HALF } from './terrain.js';
 import { GRENADE } from './combat.js';
-import { WEAPONS, GEAR, SPECIAL, CAMOS, DIFFICULTY } from './loadout.js';
+import { WEAPONS, GEAR, SPECIAL, CAMOS, EMBLEMS, CROSSHAIRS, MASTERY, MASTER_CAMOS, emblemGlyph } from './loadout.js';
 import { NUKE } from './nuke.js';
 import { WORLDS } from './worlds.js';
 import { MOVE, onOldAddress, onNewAddress, newAddressReady, moveToNewAddress } from './transfer.js';
@@ -149,6 +149,7 @@ export class Hud {
   refreshMenu() {
     const p = this.g.profile;
     this.refreshMove();
+    this.el.cross.style.setProperty('--cross', p.crosshair()?.color ?? '#ffffffe6');
     for (const el of document.querySelectorAll('.tokens')) el.textContent = p.tokens;
     for (const b of document.querySelectorAll('#diffSel button')) b.classList.toggle('on', b.dataset.d === p.difficulty);
     const w = this.g.net && !this.g.net.isHost ? this.g.lobbyWorld : p.world;
@@ -229,22 +230,25 @@ export class Hud {
     const section = (title, items, kind) => {
       const cards = Object.values(items).map((it) => {
         const owned = p.has(it.id), eq = p.isEquipped(it.id);
-        const swatch = kind === 'camo' ? `<div class="swatch">${it.colors.map((c) => `<i style="background:#${c.toString(16).padStart(6, '0')}"></i>`).join('')}</div>` : '';
-        const stats = kind === 'weapon' ? `<div class="stats">${weaponStats(it)}</div>` : '';
+        const look = kind === 'camo' ? swatch(it) : kind === 'emblem' ? `<div class="emblem">${it.glyph}</div>`
+          : kind === 'cross' ? `<div class="crossPreview" style="color:${it.color}">+</div>` : '';
+        const stats = kind === 'weapon' ? `<div class="stats">${weaponStats(it)}</div>${owned ? masteryInfo(p, it.id) : ''}` : '';
         let btn;
         if (!owned) btn = `<button data-buy="${it.id}" ${p.tokens < it.price ? 'disabled' : ''}>Kaufen · ${it.price}</button>`;
-        else if (kind === 'gear') btn = `<button data-eq="${it.id}" class="${eq ? 'on' : ''}">${eq ? 'Aktiv' : 'Aktivieren'}</button>`;
+        else if (['gear', 'emblem', 'cross'].includes(kind)) btn = `<button data-eq="${it.id}" class="${eq ? 'on' : ''}">${eq ? 'Aktiv' : 'Aktivieren'}</button>`;
         else btn = `<button data-eq="${it.id}" class="${eq ? 'on' : ''}" ${eq ? 'disabled' : ''}>${eq ? 'Ausgerüstet' : 'Ausrüsten'}</button>`;
-        return `<div class="card ${eq ? 'equipped' : ''}"><b>${it.name}</b>${swatch}<p>${it.desc || ''}</p>${stats}${btn}</div>`;
+        return `<div class="card ${eq ? 'equipped' : ''}"><b>${it.name}</b>${look}<p>${it.desc || ''}</p>${stats}${btn}</div>`;
       }).join('');
       return `<h3>${title}</h3><div class="cards">${cards}</div>`;
     };
-    list.innerHTML = section('Waffen', WEAPONS, 'weapon') + section('Spezialwaffen', SPECIAL, 'gear') + section('Ausrüstung', GEAR, 'gear') + section('Tarnmuster', CAMOS, 'camo');
+    list.innerHTML = section('Waffen', WEAPONS, 'weapon') + section('Spezialwaffen', SPECIAL, 'gear') + section('Ausrüstung', GEAR, 'gear') + section('Tarnmuster', CAMOS, 'camo')
+      + section('Embleme', EMBLEMS, 'emblem') + section('Visierfarben', CROSSHAIRS, 'cross');
     list.querySelectorAll('[data-buy]').forEach((b) => b.addEventListener('click', () => {
-      if (p.buy(b.dataset.buy)) { if (WEAPONS[b.dataset.buy] || CAMOS[b.dataset.buy]) p.equip(b.dataset.buy); }
+      if (p.buy(b.dataset.buy)) { if (!GEAR[b.dataset.buy] && !SPECIAL[b.dataset.buy]) p.equip(b.dataset.buy); }
       this.afterLoadoutChange();
     }));
     list.querySelectorAll('[data-eq]').forEach((b) => b.addEventListener('click', () => { p.equip(b.dataset.eq); this.afterLoadoutChange(); }));
+    list.querySelectorAll('[data-master]').forEach((b) => b.addEventListener('click', () => { p.toggleMasterCamo(b.dataset.master); this.afterLoadoutChange(); }));
     this.refreshMenu();
   }
 
@@ -262,7 +266,7 @@ export class Hud {
     $('lobbyRoom').textContent = n.room;
     const slots = g.slots || [];
     const team = (t) => slots.filter((s) => s.team === t).map((s) =>
-      `<li class="${s.bot ? 'bot' : ''} ${s.id === 'p' + n.id ? 'me' : ''}">${s.bot ? '🤖 ' : ''}${escapeHtml(s.name)}${s.owner === n.host && !s.bot ? ' ★' : ''}</li>`).join('');
+      `<li class="${s.bot ? 'bot' : ''} ${s.id === 'p' + n.id ? 'me' : ''}">${s.bot ? '🤖 ' : ''}${escapeHtml(tagged(s.name, s.loadout?.emblem))}${s.owner === n.host && !s.bot ? ' ★' : ''}</li>`).join('');
     $('lobbyTeams').innerHTML = `<div class="tm blue"><h4>Team Blau</h4><ul>${team(0)}</ul></div><div class="tm red"><h4>Team Rot</h4><ul>${team(1)}</ul></div>`;
     $('btnMpStart').hidden = !n.isHost;
     $('lobbyWait').hidden = n.isHost;
@@ -309,8 +313,8 @@ export class Hud {
     const vc = victim.team === mine ? 'blue' : 'red';
     const how = !killer || killer === victim ? '✸' : head ? '⊕' : '▸';
     row.innerHTML = killer && killer !== victim
-      ? `<span class="${kc}">${escapeHtml(killer.name)}</span> ${how} <span class="${vc}">${escapeHtml(victim.name)}</span>`
-      : `<span class="${vc}">${escapeHtml(victim.name)}</span> ${how}`;
+      ? `<span class="${kc}">${escapeHtml(tagged(killer.name, killer.emblem))}</span> ${how} <span class="${vc}">${escapeHtml(tagged(victim.name, victim.emblem))}</span>`
+      : `<span class="${vc}">${escapeHtml(tagged(victim.name, victim.emblem))}</span> ${how}`;
     this.el.feed.prepend(row);
     setTimeout(() => row.remove(), 5000);
     while (this.el.feed.children.length > 4) this.el.feed.lastChild.remove();
@@ -327,6 +331,10 @@ export class Hud {
     const pf = g.profile, next = Object.values(WORLDS).find((W) => !pf.worldAvailable(W.id));
     $('resultUnlock').textContent = unlocked.length ? `🔓 Neue Welt freigeschaltet: ${unlocked.map((id) => WORLDS[id].name).join(', ')}!`
       : counted && next ? `🔒 ${next.name}: ${pf.wins}/${next.unlock.wins} Siege` : '';
+    // mastery of the weapon used, or the camo that was just earned
+    const w = p.weapon.id;
+    $('resultMastery').textContent = g.newMastery ? `★ ${WEAPONS[g.newMastery].name} gemeistert! Neue Tarnung: ${MASTER_CAMOS[g.newMastery].name}`
+      : pf.cheat || pf.mastered(w) ? '' : `${p.weapon.name}: ${masteryText(pf, w)}`;
     $('btnAgain').textContent = g.mode === 'mp' ? 'Zur Lobby' : 'Nochmal';
     this.refreshMenu();
     this.showScreen('gameover');
@@ -373,7 +381,7 @@ export class Hud {
     e.elev.textContent = `▲ Höhenvorteil +${dh.toFixed(0)} m`;
 
     e.respawn.classList.toggle('show', !p.alive);
-    if (!p.alive) e.respawn.textContent = `${g.killer && g.killer !== p ? g.killer.name + ' hat dich erwischt. ' : ''}Wiedereinstieg in ${Math.ceil(p.respawnTimer)}…`;
+    if (!p.alive) e.respawn.textContent = `${g.killer && g.killer !== p ? tagged(g.killer.name, g.killer.emblem) + ' hat dich erwischt. ' : ''}Wiedereinstieg in ${Math.ceil(p.respawnTimer)}…`;
 
     this.hitT -= dt; if (this.hitT <= 0) e.hit.className = '';
     this.hurtT = Math.max(0, this.hurtT - dt * 0.8);
@@ -469,6 +477,20 @@ export class Hud {
 }
 
 function escapeHtml(t) { return String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+
+// name with the emblem the player has chosen
+const tagged = (name, emblem) => { const g = emblemGlyph(emblem); return g ? `${g} ${name}` : name; };
+
+const swatch = (camo) => `<div class="swatch">${camo.colors.map((c) => `<i style="background:#${c.toString(16).padStart(6, '0')}"></i>`).join('')}</div>`;
+
+const masteryText = (p, w) => MASTERY.map((g) => { const n = p.masteryCount(w, g); return `${n >= g.need ? '✓ ' : ''}${g.name} ${n}/${g.need}`; }).join(' · ');
+
+// shop: the way to the mastery camo of a weapon, or the switch for it once it is earned
+function masteryInfo(p, w) {
+  const m = MASTER_CAMOS[w], on = p.usesMasterCamo(w);
+  return `<div class="mastery"><span>★ Meistertarnung „${m.name}“</span>${swatch(m)}${p.mastered(w)
+    ? `<button data-master="${w}" class="${on ? 'on' : ''}">${on ? 'Meistertarnung an' : 'Meistertarnung aus'}</button>` : `<small>${masteryText(p, w)}</small>`}</div>`;
+}
 
 // shop line: damage, rate of fire and magazine (pellets and bursts spelled out)
 function weaponStats(w) {

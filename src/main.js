@@ -10,7 +10,7 @@ import { Hud } from './hud.js';
 import { ViewModel } from './viewmodel.js';
 import { QUALITY, makeTextures, setupSky, terrainMaterial, makeGrass, waterMaterial, makeParticles } from './gfx.js';
 import { angleDiff } from './util.js';
-import { Profile, DIFFICULTY, WEAPONS, CAMOS } from './loadout.js';
+import { Profile, DIFFICULTY, WEAPONS } from './loadout.js';
 import { receiveProgress, moveOnOpen } from './transfer.js';
 import { Net } from './net.js';
 import { startPresence } from './presence.js';
@@ -308,7 +308,7 @@ class Game {
       if (!f.isBot) f.spreadMul = 1;
       if (f.marker) { f.marker.visible = f.team === this.player.team; f.marker.material.color.setHex(f.isBot ? 0x3d7bff : 0x7fd1ff); }
     }
-    this.viewModel?.setLoadout(this.player.weapon.id, CAMOS[this.player.camo] || CAMOS.black);
+    this.viewModel?.setLoadout(this.player.weapon.id, this.profile.weaponLook());
   }
 
   // Bot weapons: one per role, the same lineup for both teams so neither side gets an edge.
@@ -407,12 +407,12 @@ class Game {
       case 'nade': { const f = this.byId.get(m.id); if (f) this.combat.spawnGrenade(f, new THREE.Vector3(...m.p), new THREE.Vector3(...m.v)); break; }
       case 'hit': {
         const f = this.byId.get(m.target), from = this.byId.get(m.id);
-        if (f && this.isLocal(f)) this.damage(f, m.dmg, from, m.head, this.time);
+        if (f && this.isLocal(f)) this.damage(f, m.dmg, from, m.head, this.time, m.w);
         break;
       }
       case 'death': {
         const f = this.byId.get(m.id);
-        if (f && f.alive) this.registerDeath(f, this.byId.get(m.killer), m.head, false);
+        if (f && f.alive) this.registerDeath(f, this.byId.get(m.killer), m.head, false, m.w);
         break;
       }
       case 'gs':
@@ -478,6 +478,7 @@ class Game {
   }
 
   resetMatch() {
+    this.newMastery = null; // weapon mastered during this match
     this.score = [0, 0];
     this.timeLeft = MATCH.duration;
     this.zone.owner = -1; this.zone.progress = 0;
@@ -642,13 +643,14 @@ class Game {
     return this.fighters.some((o) => o.team === team && o.alive && o.pos.distanceTo(e.pos) < r);
   }
 
-  damage(f, amount, from, head, time) {
+  // weapon: id of the gun if a bullet hit, undefined for explosions and radiation
+  damage(f, amount, from, head, time, weapon) {
     if (!f.alive || this.state !== 'play') return;
     if (from && from.team === f.team && from !== f) return;
     if (!this.isLocal(f)) {
       // someone else simulates this fighter: report the hit to its owner
       if (from && this.isLocal(from)) {
-        this.net.send({ t: 'hit', target: f.id, id: from.id, dmg: amount, head });
+        this.net.send({ t: 'hit', target: f.id, id: from.id, dmg: amount, head, w: weapon });
         if (from.team !== f.team) this.nukes.addCharge(from, Math.min(amount, f.hp) * NUKE.chargeDamage);
         if (from.isPlayer) this.hud.hitMarker(head, f.hp - amount <= 0);
       }
@@ -666,17 +668,29 @@ class Game {
     if (from && from.isPlayer && f !== from) this.hud.hitMarker(head, f.hp <= 0);
     // an attacked bot turns towards the shooter
     if (!f.isPlayer && from && from !== f) { f.revealHint = from; }
-    if (f.hp <= 0) this.registerDeath(f, from, head, true);
+    if (f.hp <= 0) this.registerDeath(f, from, head, true, weapon);
   }
 
-  registerDeath(f, from, head, broadcast) {
+  // Kills count towards weapon mastery on Normal/Schwer and with other players in the room (not in test mode)
+  masteryCounts() {
+    if (this.testMode || this.profile.cheat) return false;
+    return this.profile.difficulty !== 'easy' || (this.mode === 'mp' && this.net?.peers.length > 1);
+  }
+  addMastery(weapon, goals) {
+    if (!this.profile.addMastery(weapon, goals)) return;
+    this.newMastery = weapon;
+    if (this.state === 'play') this.hud.toast(`${WEAPONS[weapon].name} gemeistert!`, 3500);
+  }
+
+  registerDeath(f, from, head, broadcast, weapon) {
     f.hp = 0; f.alive = false; f.deaths++; f.deathT = 0;
     f.respawnTimer = MATCH.respawn;
     if (from && from !== f) { from.kills++; if (this.isAuthority()) this.score[from.team] += MATCH.killPoints; }
     if (from && from !== f && from.team !== f.team && this.isLocal(from)) this.nukes.addCharge(from, NUKE.chargeKill);
+    if (weapon && from?.isPlayer && from.team !== f.team && this.masteryCounts()) this.addMastery(weapon, head ? ['kills', 'heads'] : ['kills']);
     this.hud.killFeed(from, f, head);
     if (f.isPlayer) { this.input.releaseAll(); this.killer = from; }
-    if (broadcast && this.net) this.net.send({ t: 'death', id: f.id, killer: from?.id, head });
+    if (broadcast && this.net) this.net.send({ t: 'death', id: f.id, killer: from?.id, head, w: weapon });
   }
 
   onShot(f, bullets) {
@@ -1032,6 +1046,9 @@ class Game {
     // wins against bots on Normal/Schwer and in multiplayer count towards locked worlds (not in test mode)
     const counts = result === 'win' && !this.testMode && !this.profile.cheat && (this.mode === 'mp' || this.profile.difficulty !== 'easy');
     const unlocked = this.profile.progress(counts);
+    // the mastery win: on Schwer, or in multiplayer against at least one human
+    const humans = this.fighters.some((f) => f.team !== team && !f.isBot);
+    if (counts && (this.mode === 'mp' ? humans : this.profile.difficulty === 'hard')) this.addMastery(this.player.weapon.id, ['hard']);
     this.audio.matchEnd(result);
     this.hud.gameOver(result, tokens, unlocked, counts);
   }

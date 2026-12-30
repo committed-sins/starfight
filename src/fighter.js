@@ -188,6 +188,7 @@ export class Fighter {
     this.weapon = WEAPONS[lo.weapon] || WEAPONS.rifle;
     this.gear = new Set(lo.gear || []);
     this.camo = lo.camo || 'black';
+    this.emblem = lo.emblem || null;
     this.maxHp = this.gear.has('vest') ? 125 : 100;
   }
 
