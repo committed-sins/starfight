@@ -41,7 +41,7 @@ The source code is right here in this repository: see [DEVELOPMENT.md](DEVELOPME
 - **Realistic combat**: Bullet drop over distance, headshots, recoil, grenades thrown in an arc, enemies on the minimap only when someone on your team can actually see them.
 - **Four worlds**: Grassland, desert and winter, each with its own light, weather and sound, plus the unlockable **Abandoned City** with its hidden flag.
 - **Destructible cover**: Wooden and steel crates, explosive barrels, supply crates.
-- **Bots** in three difficulty levels, **tokens** and a **shop** with weapons, gear and camos.
+- **Bots** in three difficulty levels, **tokens** and a **shop** with weapons, gear, camos and emblems. Mastering a weapon earns its own camo.
 - **Multiplayer**: Enter a room code and play with friends, bots fill the free slots.
 
 ## Pictures

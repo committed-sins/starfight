@@ -120,6 +120,13 @@ export class ViewModel {
   setLoadout(weaponId, camo) {
     const [a, b, c] = camo.colors;
     this.mats.metal.color.setHex(a); this.mats.polymer.color.setHex(b); this.mats.tan.color.setHex(c);
+    // finish and glow only change uniforms, so no shader is recompiled
+    for (const m of Object.values(this.mats)) {
+      const base = (m.userData.base ||= { metalness: m.metalness, roughness: m.roughness });
+      m.metalness = camo.finish?.metalness ?? base.metalness;
+      m.roughness = camo.finish?.roughness ?? base.roughness;
+    }
+    this.mats.tan.emissive.setHex(camo.glow ?? 0);
     const id = weaponId, P = this.parts;
     const len = { smg: 0.78, dmr: 1.18, burst: 0.92, shotgun: 0.95, lmg: 1.1, sniper: 1.15 }[id] ?? 1;
     this.gun.scale.set(1, 1, len);

@@ -34,12 +34,12 @@ body.playing #hud { opacity: 1; }
 #scope::before { width: min(76vh, 76vw); height: 1px; transform: translate(-50%, -50%); }
 #scope::after { width: 1px; height: min(76vh, 76vw); transform: translate(-50%, -50%); }
 #scope i { width: 5px; height: 5px; border-radius: 50%; background: rgba(220,40,30,.9); transform: translate(-50%, -50%); }
-#crosshair i { position: absolute; background: rgba(255,255,255,.9); box-shadow: 0 0 2px rgba(0,0,0,.9); }
+#crosshair i { position: absolute; background: var(--cross, rgba(255,255,255,.9)); box-shadow: 0 0 2px rgba(0,0,0,.9); }
 #crosshair i:nth-child(1) { width: 2px; height: 9px; left: -1px; bottom: var(--gap); }
 #crosshair i:nth-child(2) { width: 2px; height: 9px; left: -1px; top: var(--gap); }
 #crosshair i:nth-child(3) { width: 9px; height: 2px; top: -1px; right: var(--gap); }
 #crosshair i:nth-child(4) { width: 9px; height: 2px; top: -1px; left: var(--gap); }
-#crosshair::after { content: ''; position: absolute; width: 2px; height: 2px; left: -1px; top: -1px; background: #fff; }
+#crosshair::after { content: ''; position: absolute; width: 2px; height: 2px; left: -1px; top: -1px; background: var(--cross, #fff); }
 
 #hitmarker { position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px; opacity: 0; }
 #hitmarker::before, #hitmarker::after { content: ''; position: absolute; left: 50%; top: 0; width: 2px; height: 100%; margin-left: -1px;
@@ -185,6 +185,10 @@ body.ready #btnStart { opacity: 1; pointer-events: auto; }
 .card button { font: 700 13px system-ui; padding: 7px 10px; border-radius: 7px; margin-top: 4px; box-shadow: none; }
 .card button.on { background: #3fae5f; color: #fff; }
 .swatch { display: flex; gap: 3px; } .swatch i { width: 22px; height: 12px; border-radius: 3px; }
+.mastery { display: flex; flex-direction: column; gap: 4px; margin-top: 2px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,.14); font-size: 11px; color: #ffd36a; }
+.mastery small { font-size: 11px; color: #fff; opacity: .75; }
+.emblem { font-size: 26px; line-height: 1.2; } .crossPreview { font: 400 30px/1 system-ui; }
+#resultMastery { font-size: 14px; color: #ffd36a; min-height: 1em; margin: 0 0 6px; }
 #mp label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; margin: 6px auto; width: 240px; text-align: left; }
 #mp input { font: 600 18px system-ui; padding: 8px 10px; border-radius: 8px; border: 0; background: rgba(255,255,255,.9); color: #111; user-select: text; -webkit-user-select: text; }
 #mp .code { font-size: 26px; letter-spacing: 4px; color: #ffb23f; }

@@ -67,6 +67,39 @@ export const CAMOS = {
   forest: { id: 'forest', name: 'Wald', price: 100, colors: [0x2c3324, 0x3e4a2e, 0x5a6a3c] },
   arctic: { id: 'arctic', name: 'Arktis', price: 150, colors: [0x9aa0a6, 0xc8ccd0, 0xe6e8ea] },
   gold: { id: 'gold', name: 'Gold', price: 1000, colors: [0x8a6a1a, 0xc9a23a, 0xe8c860] },
+  // long-term goals; finish: how the three parts shine, glow: light of the coloured parts
+  volcano: { id: 'volcano', name: 'Vulkan', price: 1500, desc: 'Schwarzes Gestein mit glühenden Teilen.', colors: [0x141212, 0x1e1816, 0xb8380c], glow: 0x8a2404 },
+  aurora: { id: 'aurora', name: 'Polarlicht', price: 2000, desc: 'Violettes Metall, das grün schimmert.', colors: [0x3a2a78, 0x1c2f5c, 0x1fae8c], finish: { metalness: 0.7, roughness: 0.35 }, glow: 0x06483a },
+  platinum: { id: 'platinum', name: 'Platin', price: 3000, desc: 'Rundum poliertes Edelmetall.', colors: [0x9ba3ab, 0xc4cad0, 0xe4e8ec], finish: { metalness: 0.9, roughness: 0.22 } },
+};
+
+// Looks only, no advantage in the match. Emblems stand next to the name, also for other players.
+export const EMBLEMS = {
+  bolt: { id: 'bolt', name: 'Blitz', price: 1500, glyph: '⚡' },
+  eagle: { id: 'eagle', name: 'Adler', price: 2000, glyph: '🦅' },
+  crown: { id: 'crown', name: 'Krone', price: 2500, glyph: '👑' },
+};
+export const CROSSHAIRS = {
+  'cross-green': { id: 'cross-green', name: 'Grün', price: 1500, color: '#5dff6a' },
+  'cross-cyan': { id: 'cross-cyan', name: 'Türkis', price: 1500, color: '#45f0ff' },
+};
+// glyph of an emblem id that may come from another player's device
+export const emblemGlyph = (id) => (Object.hasOwn(EMBLEMS, id ?? '') ? EMBLEMS[id].glyph : '');
+
+// Weapon mastery: reach all three goals with a weapon to earn its own camo. Progress is counted in Profile.stats.
+export const MASTERY = [
+  { id: 'kills', name: 'Abschüsse', need: 50 },
+  { id: 'heads', name: 'Kopftreffer-Abschüsse', need: 15 },
+  { id: 'hard', name: 'Sieg auf Schwer', need: 1 },
+];
+export const MASTER_CAMOS = {
+  rifle: { name: 'Bergfalke', colors: [0x1d2a38, 0x2f4a63, 0xc77a2e] },
+  smg: { name: 'Hornisse', colors: [0x17150f, 0x2a2618, 0xe0a80e] },
+  dmr: { name: 'Gletscher', colors: [0x4a7088, 0xa9cbdc, 0xe4f3fa], finish: { metalness: 0.5, roughness: 0.3 } },
+  burst: { name: 'Dreiklang', colors: [0x2a1c44, 0x4a2f7a, 0xc04a9c] },
+  shotgun: { name: 'Glutnest', colors: [0x1c1210, 0x40160e, 0xc8401a], glow: 0x5a1604 },
+  lmg: { name: 'Bollwerk', colors: [0x3a3f42, 0x5c6468, 0x8c2f26] },
+  sniper: { name: 'Nachtluchs', colors: [0x0c0f16, 0x161d2c, 0x3f6ab0], glow: 0x0a1c44 },
 };
 
 export const DIFFICULTY = {
@@ -76,6 +109,21 @@ export const DIFFICULTY = {
 };
 
 export const REWARDS = { win: 100, draw: 50, loss: 25, perKill: 5 };
+
+const GROUPS = [WEAPONS, GEAR, SPECIAL, CAMOS, EMBLEMS, CROSSHAIRS];
+export const findItem = (id) => GROUPS.find((g) => Object.hasOwn(g, id))?.[id];
+
+// Counts per weapon and goal, reduced to known weapons and whole numbers (the source may be a link or edited storage).
+export function cleanStats(s) {
+  const out = {};
+  for (const w of Object.keys(WEAPONS)) {
+    for (const { id } of MASTERY) {
+      const n = s?.[w]?.[id];
+      if (Number.isFinite(n) && n >= 1) (out[w] ||= {})[id] = Math.min(1e6, Math.floor(n));
+    }
+  }
+  return out;
+}
 
 const KEY = 'starfight-profile-v1';
 
@@ -88,6 +136,9 @@ export class Profile {
     this.difficulty = d.difficulty ?? 'normal';
     this.world = d.world ?? 'green';
     this.name = d.name ?? '';
+    this.emblem = d.emblem ?? null;
+    this.cross = d.cross ?? null;
+    this.plain = new Set(d.plain ?? []);     // mastered weapons that show the chosen camo instead of the mastery camo
     this.cheat = false;                      // weekly test code active: everything usable, never saved
   }
   // Reads the progress (not the choices) from storage; also when another tab of the game has changed it,
@@ -100,7 +151,8 @@ export class Profile {
     this.unlocks = new Set(d.unlocks ?? []); // earned unlocks (world ids)
     this.wins = d.wins ?? 0;                  // wins that count towards unlocks
     this.out = d.out ?? null;                // handed over to another address so far: { id, tokens } (transfer.js)
-    this.received = d.received ?? {};        // taken over so far per source id: { tokens, wins }
+    this.received = d.received ?? {};        // taken over so far per source id: { tokens, wins, stats }
+    this.stats = cleanStats(d.stats);        // progress towards weapon mastery: { rifle: { kills, heads, hard } }
     return d;
   }
   // calls fn whenever another tab has changed the progress, or the page comes back from the browser's back/forward cache
@@ -115,6 +167,7 @@ export class Profile {
       tokens: this.tokens, owned: [...this.owned], weapon: this.weapon, camo: this.camo,
       gear: [...this.gear], difficulty: this.difficulty, world: this.world, name: this.name,
       unlocks: [...this.unlocks], wins: this.wins, out: this.out ?? undefined, received: this.received,
+      stats: this.stats, emblem: this.emblem, cross: this.cross, plain: [...this.plain],
     }));
   }
   // Locked content (e.g. the Geisterstadt) is only ever checked through this; the weekly test code sets cheat.
@@ -130,7 +183,27 @@ export class Profile {
     this.save();
     return fresh;
   }
-  price(id) { return (WEAPONS[id] || GEAR[id] || SPECIAL[id] || CAMOS[id]).price; }
+  // ---- weapon mastery ----
+  masteryCount(weapon, goal) { return Math.min(goal.need, this.stats[weapon]?.[goal.id] ?? 0); }
+  mastered(weapon) { return this.isUnlocked('master-' + weapon) || MASTERY.every((g) => this.masteryCount(weapon, g) >= g.need); }
+  // Counts kills, headshot kills or wins with a weapon. Returns true if that completed its mastery.
+  addMastery(weapon, goals) {
+    if (this.cheat || !Object.hasOwn(WEAPONS, weapon)) return false;
+    const before = this.mastered(weapon), s = (this.stats[weapon] ||= {});
+    for (const id of goals) s[id] = (s[id] ?? 0) + 1;
+    this.save();
+    return !before && this.mastered(weapon);
+  }
+  usesMasterCamo(weapon) { return this.mastered(weapon) && !this.plain.has(weapon); }
+  toggleMasterCamo(weapon) {
+    if (!this.mastered(weapon)) return;
+    if (this.plain.has(weapon)) this.plain.delete(weapon); else this.plain.add(weapon);
+    this.save();
+  }
+  // what the player's own weapon looks like
+  weaponLook() { const l = this.loadout(); return this.usesMasterCamo(l.weapon) ? MASTER_CAMOS[l.weapon] : CAMOS[l.camo] || CAMOS.black; }
+
+  price(id) { return findItem(id).price; }
   buy(id) {
     const p = this.price(id);
     if (this.owned.has(id) || this.tokens < p) return false;
@@ -142,11 +215,18 @@ export class Profile {
   equip(id) {
     if (!this.has(id)) return;
     if (WEAPONS[id]) this.weapon = id;
-    else if (CAMOS[id]) this.camo = id;
+    else if (CAMOS[id]) { this.camo = id; if (this.mastered(this.loadout().weapon)) this.plain.add(this.loadout().weapon); }
+    else if (EMBLEMS[id]) this.emblem = this.emblem === id ? null : id;
+    else if (CROSSHAIRS[id]) this.cross = this.cross === id ? null : id;
     else if (GEAR[id] || SPECIAL[id]) { if (this.gear.has(id)) this.gear.delete(id); else this.gear.add(id); }
     this.save();
   }
-  isEquipped(id) { const l = this.loadout(); return l.weapon === id || l.camo === id || l.gear.includes(id); }
+  isEquipped(id) {
+    const l = this.loadout();
+    if (CAMOS[id]) return l.camo === id && !this.usesMasterCamo(l.weapon);
+    return l.weapon === id || l.gear.includes(id) || l.emblem === id || this.crosshair()?.id === id;
+  }
+  crosshair() { return this.cross && this.has(this.cross) ? CROSSHAIRS[this.cross] ?? null : null; }
   // returns tokens earned
   reward(result, kills, mul = 1) {
     const base = result === 'win' ? REWARDS.win : result === 'draw' ? REWARDS.draw : REWARDS.loss;
@@ -157,6 +237,6 @@ export class Profile {
   // items picked during a test session fall back to owned ones once the test code is gone
   loadout() {
     return { weapon: this.has(this.weapon) ? this.weapon : 'rifle', camo: this.has(this.camo) ? this.camo : 'black',
-      gear: [...this.gear].filter((id) => this.has(id)) };
+      gear: [...this.gear].filter((id) => this.has(id)), emblem: this.emblem && this.has(this.emblem) ? this.emblem : null };
   }
 }

@@ -5,7 +5,7 @@
 // - a snapshot carries the totals ever handed over by its source, not just the latest amount
 // - the receiver remembers the totals per source and only credits the difference
 // So a snapshot that got lost can simply be sent again, and one that arrives twice is credited once.
-import { Profile, WEAPONS, GEAR, SPECIAL, CAMOS, DIFFICULTY } from './loadout.js';
+import { Profile, WEAPONS, CAMOS, EMBLEMS, CROSSHAIRS, DIFFICULTY, MASTERY, findItem, cleanStats } from './loadout.js';
 import { WORLDS } from './worlds.js';
 
 export const MOVE = { from: 'https://sf.jaedenar.mcm.cx', to: 'https://highground.highgroup.at' };
@@ -17,7 +17,6 @@ const SETTINGS = ['sf-vol', 'sf-music', 'sf-sens'];
 const MAX = 1e6;
 
 const has = Object.hasOwn;
-const isItem = (id) => [WEAPONS, GEAR, SPECIAL, CAMOS].some((g) => has(g, id));
 const count = (n) => (Number.isFinite(n) ? Math.min(MAX, Math.max(0, Math.floor(n))) : 0);
 const list = (a) => (Array.isArray(a) ? a.filter((x) => typeof x === 'string') : []);
 
@@ -32,6 +31,7 @@ export function packProgress(p) {
   return {
     v: 1, id, tokens: p.out.tokens, wins: p.wins, owned: [...p.owned], unlocks: [...p.unlocks],
     weapon: p.weapon, camo: p.camo, gear: [...p.gear], difficulty: p.difficulty, world: p.world, name: p.name,
+    stats: p.stats, emblem: p.emblem, cross: p.cross,
   };
 }
 
@@ -41,12 +41,21 @@ export function mergeProgress(p, s) {
   const fresh = !p.tokens && !p.wins && p.owned.size <= 2 && !Object.keys(p.received).length;
   const seen = p.received[s.id] || { tokens: 0, wins: 0 };
   const total = { tokens: Math.max(seen.tokens, count(s.tokens)), wins: Math.max(seen.wins, count(s.wins)) };
+  // mastery progress per weapon works like the wins: running totals, only the difference is credited
+  const old = cleanStats(seen.stats), now = cleanStats(s.stats);
+  total.stats = {};
+  for (const w of Object.keys(WEAPONS)) for (const { id: g } of MASTERY) {
+    const was = old[w]?.[g] ?? 0, is = Math.max(was, now[w]?.[g] ?? 0);
+    if (!is) continue;
+    (total.stats[w] ||= {})[g] = is;
+    if (is > was) (p.stats[w] ||= {})[g] = (p.stats[w]?.[g] ?? 0) + is - was;
+  }
   const tokens = total.tokens - seen.tokens;
   p.tokens += tokens;
   p.wins += total.wins - seen.wins;
   p.received = { ...p.received, [s.id]: total };
 
-  const items = list(s.owned).filter((id) => isItem(id) && !p.owned.has(id));
+  const items = list(s.owned).filter((id) => findItem(id) && !p.owned.has(id));
   const gear = list(s.gear);
   for (const id of items) { p.owned.add(id); if (gear.includes(id)) p.gear.add(id); }
   const worlds = p.unlocks.size;
@@ -56,6 +65,8 @@ export function mergeProgress(p, s) {
   if (fresh) { // nobody has played here yet: also keep the choices
     if (has(WEAPONS, s.weapon) && p.owned.has(s.weapon)) p.weapon = s.weapon;
     if (has(CAMOS, s.camo) && p.owned.has(s.camo)) p.camo = s.camo;
+    if (has(EMBLEMS, s.emblem) && p.owned.has(s.emblem)) p.emblem = s.emblem;
+    if (has(CROSSHAIRS, s.cross) && p.owned.has(s.cross)) p.cross = s.cross;
     if (has(DIFFICULTY, s.difficulty)) p.difficulty = s.difficulty;
     if (has(WORLDS, s.world) && p.worldAvailable(s.world)) p.world = s.world;
   }

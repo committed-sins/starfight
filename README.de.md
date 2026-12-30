@@ -41,7 +41,7 @@ Der Quellcode liegt hier im Repository: Wie du das Spiel selbst startest, steht 
 - **Realistisches Gefecht**: Geschossfall über Distanz, Kopftreffer, Rückstoß, Granaten im Bogenwurf, Gegner nur bei freier Sicht auf der Minimap.
 - **Vier Welten**: Grünland, Wüste und Winter mit eigenem Licht, Wetter und Klang, dazu die freispielbare **Geisterstadt** mit versteckter Flagge.
 - **Zerstörbare Deckung**: Holz- und Stahlkisten, explosive Fässer, Versorgungskisten.
-- **Bots** in drei Schwierigkeitsstufen, **Tokens** und ein **Shop** mit Waffen, Ausrüstung und Tarnmustern.
+- **Bots** in drei Schwierigkeitsstufen, **Tokens** und ein **Shop** mit Waffen, Ausrüstung, Tarnmustern und Emblemen. Wer eine Waffe meistert, bekommt ihre eigene Tarnung.
 - **Mehrspieler**: Raumcode eingeben und mit Freunden spielen, freie Plätze füllen Bots auf.
 
 ## Bilder

@@ -210,7 +210,7 @@ export class Combat {
             let dmg = W.damage * (head ? W.headMultiplier : 1);
             dmg *= 1 - Math.min(0.4, b.travelled / W.maxRange * 0.5); // falloff
             if (b.owner.pos.y - f.pos.y > 2) dmg *= 1.15;                // high ground
-            if (!b.visual) this.game.damage(f, dmg, b.owner, head, time);
+            if (!b.visual) this.game.damage(f, dmg, b.owner, head, time, W.id);
             this.spawnFx(b.pos.clone(), this.bloodMat, 0.12, 0.35, 2);
             this.game.audio?.impact('flesh', b.pos);
             done = true; break;
